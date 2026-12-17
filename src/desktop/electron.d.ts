@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The few Electron APIs Solder calls. Fluxer supplies Electron itself.
+
+declare module "electron" {
+    interface Session {
+        registerPreloadScript(script: { type: "frame"; filePath: string }): string;
+    }
+    export const app: {
+        commandLine: { appendSwitch(name: string): void };
+        on(event: "session-created", listener: (session: Session) => void): void;
+        whenReady(): Promise<void>;
+    };
+    export const protocol: {
+        handle(scheme: string, handler: (request: Request) => Response | Promise<Response>): void;
+    };
+    export const session: { defaultSession: Session };
+}

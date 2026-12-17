@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import type { Solder } from "../core/solder.ts";
+import type { Plugin } from "../core/types.ts";
+import { keywordAlert, muteNewServers, voiceNarrator } from "./alerts.ts";
+import { anonymiseFileNames, noReplyPing, sendTimestamps, silentSend, textReplace, unindent } from "./chat.ts";
+import { messageClickActions, noMiddleClickPaste, revealAllSpoilers } from "./interaction.ts";
+import { blurMedia, coloredNames, friendsOnline, noTypingAnimation } from "./looks.ts";
+import { hideAttachments, jumpToTop, serverInfo, viewRaw } from "./menus.ts";
+import { betterFolders } from "./betterFolders.ts";
+import { callTimer } from "./callTimer.ts";
+import { demo } from "./demo.ts";
+import { messageLogger } from "./messageLogger.ts";
+import { relationshipNotifier } from "./relationshipNotifier.ts";
+import { serverCopy } from "./serverCopy.ts";
+import { settingsPage } from "./settingsPage.ts";
+import { showUsernames } from "./showUsernames.ts";
+import { silentTyping } from "./silentTyping.ts";
+
+export function createPlugins(getSolder: () => Solder): Plugin[] {
+    return [
+        settingsPage(getSolder),
+        callTimer(getSolder),
+        showUsernames(getSolder),
+        relationshipNotifier(getSolder),
+        silentTyping(),
+        messageLogger(getSolder),
+        betterFolders(getSolder),
+        textReplace(getSolder),
+        unindent(getSolder),
+        sendTimestamps(getSolder),
+        silentSend(getSolder),
+        noReplyPing(getSolder),
+        anonymiseFileNames(getSolder),
+        viewRaw(getSolder),
+        hideAttachments(getSolder),
+        jumpToTop(getSolder),
+        serverInfo(getSolder),
+        serverCopy(getSolder),
+        revealAllSpoilers(),
+        messageClickActions(getSolder),
+        noMiddleClickPaste(),
+        noTypingAnimation(),
+        blurMedia(getSolder),
+        coloredNames(getSolder),
+        friendsOnline(getSolder),
+        keywordAlert(getSolder),
+        voiceNarrator(getSolder),
+        muteNewServers(getSolder),
+        demo(),
+    ];
+}
