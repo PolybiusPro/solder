@@ -51,6 +51,7 @@ is something to set, a config window.
 | KeywordAlert | Alerts on words of your choice | off |
 | VoiceNarrator | Reads out joins and leaves; needs `speech-dispatcher` | off |
 | MuteNewServers | Quietens a server when you join it | off |
+| GameActivity | The game you are playing as your custom status | off |
 | Demo | Writes "soldered" in the title bar | off |
 
 ## Know this first
@@ -62,6 +63,10 @@ is something to set, a config window.
   Fluxer starts without it.
 - Solder adds `'unsafe-eval'` to Fluxer's Content Security Policy. That policy
   is a defence against injected script.
+- GameActivity finds Steam games, native or under Proton, and Minecraft. Name any
+  others in its settings. Everyone who can see your custom status sees the game,
+  and the game list never leaves your machine. After a crash the status can linger
+  for up to 15 minutes if you are also signed in elsewhere.
 - Plugins run with full access to your account, so they only ship with Solder.
 - After changing Solder, `pnpm build` and restart Fluxer. No reinstall needed.
 

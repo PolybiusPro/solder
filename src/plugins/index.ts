@@ -10,6 +10,7 @@ import { hideAttachments, jumpToTop, serverInfo, viewRaw } from "./menus.ts";
 import { betterFolders } from "./betterFolders.ts";
 import { callTimer } from "./callTimer.ts";
 import { demo } from "./demo.ts";
+import { gameActivity } from "./gameActivity.ts";
 import { messageLogger } from "./messageLogger.ts";
 import { relationshipNotifier } from "./relationshipNotifier.ts";
 import { serverCopy } from "./serverCopy.ts";
@@ -47,6 +48,7 @@ export function createPlugins(getSolder: () => Solder): Plugin[] {
         keywordAlert(getSolder),
         voiceNarrator(getSolder),
         muteNewServers(getSolder),
+        gameActivity(getSolder),
         demo(),
     ];
 }

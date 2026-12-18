@@ -4,6 +4,7 @@
 import { join } from "node:path";
 import { app, protocol, session } from "electron";
 
+import { serveGames } from "./games.ts";
 import { relaxHandler } from "./policy.ts";
 
 const preload = { type: "frame", filePath: join(import.meta.dirname, "preload.cjs") } as const;
@@ -12,7 +13,7 @@ const preload = { type: "frame", filePath: join(import.meta.dirname, "preload.cj
 app.commandLine?.appendSwitch("enable-speech-dispatcher");
 
 const handle = protocol.handle.bind(protocol);
-protocol.handle = (scheme, handler) => handle(scheme, scheme === "fluxer-app" ? relaxHandler(handler) : handler);
+protocol.handle = (scheme, handler) => handle(scheme, scheme === "fluxer-app" ? serveGames(relaxHandler(handler)) : handler);
 
 app.on("session-created", created => void created.registerPreloadScript(preload));
 void app.whenReady().then(() => session.defaultSession.registerPreloadScript(preload));
