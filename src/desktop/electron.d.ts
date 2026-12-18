@@ -13,5 +13,11 @@ declare module "electron" {
     export const protocol: {
         handle(scheme: string, handler: (request: Request) => Response | Promise<Response>): void;
     };
+    export const BrowserWindow: {
+        getAllWindows(): { webContents: { executeJavaScript(code: string): Promise<unknown> } }[];
+    };
+    export const powerMonitor: {
+        on(event: "suspend" | "resume", listener: () => void): void;
+    };
     export const session: { defaultSession: Session };
 }

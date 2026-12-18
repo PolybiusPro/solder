@@ -28,6 +28,7 @@ is something to set, a config window.
 | ShowUsernames | Username beside a nickname on messages | on |
 | RelationshipNotifier | Says when a friend removes you, while Fluxer is open | on |
 | BetterFolders | Open folders in their own column; one at a time, closing as you leave | on |
+| IdleFix | Idle by what you do anywhere, not only in Fluxer; at once on lock. For KDE on Wayland | on |
 | SilentTyping | Never sends the typing indicator | off |
 | SilentSend | Sends every message without notifying | off |
 | NoReplyPing | Replies start with the ping off | off |
@@ -67,6 +68,8 @@ is something to set, a config window.
   others in its settings. Everyone who can see your custom status sees the game,
   and the game list never leaves your machine. After a crash the status can linger
   for up to 15 minutes if you are also signed in elsewhere.
+- With IdleFix a film or a video call counts as activity, as it does for the screen
+  saver. Where the desktop gives no idle time, Fluxer's own reading is used.
 - Plugins run with full access to your account, so they only ship with Solder.
 - After changing Solder, `pnpm build` and restart Fluxer. No reinstall needed.
 

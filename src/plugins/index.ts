@@ -11,6 +11,7 @@ import { betterFolders } from "./betterFolders.ts";
 import { callTimer } from "./callTimer.ts";
 import { demo } from "./demo.ts";
 import { gameActivity } from "./gameActivity.ts";
+import { idleFix } from "./idleFix.ts";
 import { messageLogger } from "./messageLogger.ts";
 import { relationshipNotifier } from "./relationshipNotifier.ts";
 import { serverCopy } from "./serverCopy.ts";
@@ -24,6 +25,7 @@ export function createPlugins(getSolder: () => Solder): Plugin[] {
         callTimer(getSolder),
         showUsernames(getSolder),
         relationshipNotifier(getSolder),
+        idleFix(getSolder),
         silentTyping(),
         messageLogger(getSolder),
         betterFolders(getSolder),
