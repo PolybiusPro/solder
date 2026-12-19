@@ -14,6 +14,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      resedit:
+        specifier: ^3.1.1
+        version: 3.1.1
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -304,6 +307,14 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
+  pe-library@2.0.3:
+    resolution: {integrity: sha512-+iR+uRyBpBfhnxgP2ia1hh1rQ2Gu+TzCV75E0nSql/pWGQw/BwY2QUaOWX8/qIsrQiqVdYaOIIYRfrBuRu4PXw==}
+    engines: {node: '>=20'}
+
+  resedit@3.1.1:
+    resolution: {integrity: sha512-YP6HNcXm2VIZN9Fl2iq8En3RpEfBFtKY2lKd1HLpnwjokr6nk39pnTO5Eby8OeQVjhRI4qZeUt4brWf43K/EGg==}
+    engines: {node: '>=20'}
+
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
     engines: {node: '>=16.20.0'}
@@ -484,6 +495,12 @@ snapshots:
       '@esbuild/win32-arm64': 0.28.2
       '@esbuild/win32-ia32': 0.28.2
       '@esbuild/win32-x64': 0.28.2
+
+  pe-library@2.0.3: {}
+
+  resedit@3.1.1:
+    dependencies:
+      pe-library: 2.0.3
 
   typescript@7.0.2:
     optionalDependencies:

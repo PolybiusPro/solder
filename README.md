@@ -101,6 +101,12 @@ Fluxer's `module-map.json`. `overrides` replaces an export by its original name;
     node dist/solder.mjs install /tmp/fluxer-copy
     SOLDER_SMOKE_COMMAND=/tmp/fluxer-copy/fluxer pnpm smoke
 
+`pnpm build:installer` makes `dist/SolderInstaller.exe`, on Linux too. It needs nothing
+on the Windows machine but Fluxer: double-click it to install Solder, and again to
+update or remove it. It carries a copy of Node, downloaded from nodejs.org on the first
+build, which is why it is 94 MB. It is not signed, so Windows may warn about it. It
+keeps Solder's files in `%LOCALAPPDATA%\solder`.
+
 Set `SOLDER_SMOKE_MODULES=~/.config/fluxer/modules` to test the UI build you use. On
 Windows copy `%LOCALAPPDATA%\fluxer_desktop`, point `SOLDER_SMOKE_COMMAND` at
 `current\Fluxer.exe` in the copy, and find the UI build in `%APPDATA%\fluxer\modules`.
