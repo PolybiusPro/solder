@@ -1,0 +1,133 @@
+# Makes a release with the installers when the version in package.json changes on main.
+# Run by hand, it only builds them, to be downloaded from the run.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.compare.outputs.version }}
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: compare
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          new=$(jq -r .version package.json)
+          old=$(git show "$BEFORE:package.json" 2>/dev/null | jq -r .version || true)
+          changed=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$new" != "$old" ]; then changed=true; fi
+          echo "before: ${old:-unknown}, now: $new, changed: $changed"
+          echo "version=$new" >> "$GITHUB_OUTPUT"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: version
+    if: needs.version.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:installer
+      - run: cp install.sh dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers
+          path: |
+            dist/SolderInstaller.exe
+            dist/solder-installer-linux-*.gz
+            dist/install.sh
+          if-no-files-found: error
+
+  # Without Fluxer here, an installer that starts at all says that it was not found.
+  start:
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            file: solder-installer-linux-x64
+          - os: ubuntu-24.04-arm
+            file: solder-installer-linux-arm64
+          - os: windows-latest
+            file: SolderInstaller.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installers
+      - env:
+          FILE: ${{ matrix.file }}
+        run: |
+          if [ -f "$FILE.gz" ]; then gunzip "$FILE.gz"; chmod +x "$FILE"; fi
+          output=$("./$FILE" status 2>&1) || true
+          echo "$output"
+          grep -q "Fluxer was not found" <<< "$output"
+
+  release:
+    needs: [version, start]
+    if: needs.version.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installers
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cat > notes.md <<'NOTES'
+          **Windows:** download `SolderInstaller.exe` and double-click it. It is not signed, so Windows may warn about it.
+
+          **Linux:**
+
+              curl -fsSL https://github.com/PolybiusPro/solder/releases/latest/download/install.sh | bash
+          NOTES
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Solder $VERSION" --notes-file notes.md \
+            SolderInstaller.exe install.sh solder-installer-linux-x64.gz solder-installer-linux-arm64.gz
