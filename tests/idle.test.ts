@@ -115,9 +115,9 @@ test("only Solder's own address reports the idle time", async () => {
 });
 
 function fixed() {
-    const state = { now: 1_000_000, updates: 0, answer: { idle: null as number | null, away: false }, fail: false };
-    const scope: { SolderIdle?: { read(): number | undefined; away(): boolean; check(): Promise<void> } } = {};
-    const plugin = idleFix(() => ({ find: () => ({ updateIdleState: () => void state.updates++ }) }) as unknown as Solder, {
+    const state = { now: 1_000_000, updates: 0, minutes: 10, answer: { idle: null as number | null, away: false }, fail: false };
+    const scope: { SolderIdle?: { read(): number | undefined; away(): boolean; limit(): number; check(): Promise<void> } } = {};
+    const plugin = idleFix(() => ({ find: () => ({ updateIdleState: () => void state.updates++ }), option: () => state.minutes }) as unknown as Solder, {
         scope,
         now: () => state.now,
         async ask() {
@@ -152,6 +152,19 @@ test("IdleFix passes readings on, ages them, and falls back when there are none"
     assert.equal(scope.SolderIdle, undefined);
 });
 
+test("IdleFix gives the timeout in milliseconds and applies a new one at once", t => {
+    const { plugin, state, scope } = fixed();
+    plugin.start!();
+    t.after(() => plugin.stop!());
+    assert.equal(scope.SolderIdle!.limit(), 600_000);
+    state.minutes = 3;
+    const before = state.updates;
+    plugin.optionsChanged!();
+    assert.equal(scope.SolderIdle!.limit(), 180_000);
+    assert.equal(state.updates, before + 1);
+    assert.equal(plugin.options!.minutes.default, 10, "Fluxer's own timeout");
+});
+
 // Fluxer's compiled class, cut down to the parts the patches touch.
 const SOURCE =
     'm(e,t,s){t.r=new class{idle=!1;afk=!1;afkThresholdMs=3e5;recordActivity(){this.applyInactiveDuration(0)}async updateIdleStateFromSystem(e){var t;let s=(t=await e.getSystemIdleTimeMs(),!Number.isFinite(t)||t<0?null:Math.floor(t));this.seen=s;this.applyInactiveDuration(s)}applyInactiveDuration(e){this.idle=e>=6e5,this.afk=e>=this.afkThresholdMs}}}';
@@ -159,7 +172,7 @@ const SOURCE =
 function patchedIdle(window: object) {
     const { patches } = idleFix(() => ({}) as Solder);
     const { applied, source } = patchSource(SOURCE, patches!);
-    assert.equal(applied.length, 2);
+    assert.equal(applied.length, patches!.length);
     const exports: { r?: any } = {};
     new Function("window", `return { ${source} }`)(window).m({}, exports);
     return exports.r;
@@ -167,19 +180,36 @@ function patchedIdle(window: object) {
 
 test("the idle patches use Solder's reading, and Fluxer's without one", async () => {
     const electron = { getSystemIdleTimeMs: async () => 0 };
-    const idle = patchedIdle({ SolderIdle: { read: () => 700_000, away: () => false } });
+    const idle = patchedIdle({ SolderIdle: { read: () => 700_000, away: () => false, limit: () => 600_000 } });
     await idle.updateIdleStateFromSystem(electron);
     assert.deepEqual([idle.seen, idle.idle, idle.afk], [700_000, true, true]);
-    for (const window of [{}, { SolderIdle: { read: () => undefined, away: () => false } }]) {
+    for (const window of [{}, { SolderIdle: { read: () => undefined, away: () => false, limit: () => 600_000 } }]) {
         const plain = patchedIdle(window);
         await plain.updateIdleStateFromSystem(electron);
         assert.deepEqual([plain.seen, plain.idle], [0, false]);
     }
 });
 
+test("the timeout moves the idle status only, not the AFK state", () => {
+    let limit = 120_000;
+    const idle = patchedIdle({ SolderIdle: { read: () => 1, away: () => false, limit: () => limit } });
+    idle.applyInactiveDuration(119_999);
+    assert.deepEqual([idle.idle, idle.afk], [false, false]);
+    idle.applyInactiveDuration(120_000);
+    assert.deepEqual([idle.idle, idle.afk], [true, false]);
+    limit = 1_800_000;
+    idle.applyInactiveDuration(700_000);
+    assert.deepEqual([idle.idle, idle.afk], [false, true]);
+    const plain = patchedIdle({});
+    plain.applyInactiveDuration(599_999);
+    assert.equal(plain.idle, false);
+    plain.applyInactiveDuration(600_000);
+    assert.equal(plain.idle, true);
+});
+
 test("a locked screen is idle at once, until it is unlocked", () => {
     let away = true;
-    const idle = patchedIdle({ SolderIdle: { read: () => 1, away: () => away } });
+    const idle = patchedIdle({ SolderIdle: { read: () => 1, away: () => away, limit: () => 600_000 } });
     idle.recordActivity();
     assert.deepEqual([idle.idle, idle.afk], [true, true]);
     away = false;

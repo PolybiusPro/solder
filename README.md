@@ -29,7 +29,7 @@ is something to set, a config window.
 | RelationshipNotifier | Says when a friend removes you, while Fluxer is open | on |
 | BetterFolders | Open folders in their own column; one at a time, closing as you leave | on |
 | ResizeMemberList | Drag the edge of the member list to resize it; double-click resets | on |
-| IdleFix | Idle by what you do anywhere, not only in Fluxer; at once on lock. For KDE on Wayland | on |
+| IdleFix | Idle by what you do anywhere, not only in Fluxer; at once on lock, or after the minutes you set. For KDE on Wayland | on |
 | SilentTyping | Never sends the typing indicator | off |
 | SilentSend | Sends every message without notifying | off |
 | NoReplyPing | Replies start with the ping off | off |

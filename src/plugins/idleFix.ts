@@ -7,9 +7,10 @@ import { type Get, store } from "./common.ts";
 
 const IDLE = "fluxer_app/src/features/ui/state/Idle.ts";
 const CHECK_MS = 10_000;
+const MINUTE_MS = 60_000;
 
 interface Page {
-    scope: { SolderIdle?: { read(): number | undefined; away(): boolean; check(): Promise<void> } };
+    scope: { SolderIdle?: { read(): number | undefined; away(): boolean; limit(): number; check(): Promise<void> } };
     now(): number;
     ask(): Promise<{ idle: number | null; away: boolean }>;
 }
@@ -32,6 +33,7 @@ export function idleFix(getSolder: Get, given?: Page): Plugin {
     let active = false;
     let away = false;
 
+    const limit = () => getSolder().option("IdleFix", "minutes") * MINUTE_MS;
     const update = () => store(getSolder, IDLE)?.updateIdleState();
 
     function read() {
@@ -52,6 +54,9 @@ export function idleFix(getSolder: Get, given?: Page): Plugin {
         name: "IdleFix",
         description: "Marks you idle by what you do anywhere, not only in Fluxer, and at once when the screen locks. For KDE on Wayland.",
         enabledByDefault: true,
+        options: {
+            minutes: { type: "number", label: "Minutes without activity before you are idle", default: 10, min: 1, max: 1440 },
+        },
         patches: [
             {
                 module: IDLE,
@@ -63,10 +68,16 @@ export function idleFix(getSolder: Get, given?: Page): Plugin {
                 find: /applyInactiveDuration\(([\w$]+)\)\{/,
                 replace: "$&if(window.SolderIdle?.away())$1=Infinity;",
             },
+            {
+                // Only the idle status. The AFK state beside it has a timeout of its own.
+                module: IDLE,
+                find: /(\.idle=[\w$]+>=)(6e5)/,
+                replace: "$1(window.SolderIdle?.limit()??$2)",
+            },
         ],
         start() {
             page = given ?? real();
-            page.scope.SolderIdle = { read, away: () => away, check };
+            page.scope.SolderIdle = { read, away: () => away, limit, check };
             poll = setInterval(() => void check(), CHECK_MS);
             void check();
         },
@@ -78,5 +89,6 @@ export function idleFix(getSolder: Get, given?: Page): Plugin {
             delete page?.scope.SolderIdle;
             update();
         },
+        optionsChanged: update,
     };
 }
