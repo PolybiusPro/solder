@@ -28,6 +28,7 @@ is something to set, a config window.
 | ShowUsernames | Username beside a nickname on messages | on |
 | RelationshipNotifier | Says when a friend removes you, while Fluxer is open | on |
 | BetterFolders | Open folders in their own column; one at a time, closing as you leave | on |
+| ResizeMemberList | Drag the edge of the member list to resize it; double-click resets | on |
 | IdleFix | Idle by what you do anywhere, not only in Fluxer; at once on lock. For KDE on Wayland | on |
 | SilentTyping | Never sends the typing indicator | off |
 | SilentSend | Sends every message without notifying | off |
@@ -53,6 +54,7 @@ is something to set, a config window.
 | VoiceNarrator | Reads out joins and leaves; needs `speech-dispatcher` | off |
 | MuteNewServers | Quietens a server when you join it | off |
 | GameActivity | The game you are playing as your custom status | off |
+| AnimatedRoleIcons | Animated images and emoji as role icons, on self-hosted servers changed to accept them | off |
 | Demo | Writes "soldered" in the title bar | off |
 
 ## Know this first

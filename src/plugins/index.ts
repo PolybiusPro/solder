@@ -7,6 +7,7 @@ import { anonymiseFileNames, noReplyPing, sendTimestamps, silentSend, textReplac
 import { messageClickActions, noMiddleClickPaste, revealAllSpoilers } from "./interaction.ts";
 import { blurMedia, coloredNames, friendsOnline, noTypingAnimation } from "./looks.ts";
 import { hideAttachments, jumpToTop, serverInfo, viewRaw } from "./menus.ts";
+import { animatedRoleIcons } from "./animatedRoleIcons.ts";
 import { betterFolders } from "./betterFolders.ts";
 import { callTimer } from "./callTimer.ts";
 import { demo } from "./demo.ts";
@@ -14,6 +15,7 @@ import { gameActivity } from "./gameActivity.ts";
 import { idleFix } from "./idleFix.ts";
 import { messageLogger } from "./messageLogger.ts";
 import { relationshipNotifier } from "./relationshipNotifier.ts";
+import { resizeMemberList } from "./resizeMemberList.ts";
 import { serverCopy } from "./serverCopy.ts";
 import { settingsPage } from "./settingsPage.ts";
 import { showUsernames } from "./showUsernames.ts";
@@ -29,6 +31,7 @@ export function createPlugins(getSolder: () => Solder): Plugin[] {
         silentTyping(),
         messageLogger(getSolder),
         betterFolders(getSolder),
+        resizeMemberList(getSolder),
         textReplace(getSolder),
         unindent(getSolder),
         sendTimestamps(getSolder),
@@ -51,6 +54,7 @@ export function createPlugins(getSolder: () => Solder): Plugin[] {
         voiceNarrator(getSolder),
         muteNewServers(getSolder),
         gameActivity(getSolder),
+        animatedRoleIcons(getSolder),
         demo(),
     ];
 }
