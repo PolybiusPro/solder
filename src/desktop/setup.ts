@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the Windows installer does, apart from the system calls it needs (see installer.ts).
 
-import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { type Files, removeFiles, writeFiles } from "./files.ts";
 import { install, status, uninstall } from "./install.ts";
 import type { FluxerProcess } from "./windows.ts";
 
@@ -12,7 +13,7 @@ export interface Machine {
     dir: string;
     /** Where Solder's files go. The patched Fluxer loads them from there. */
     home: string;
-    files: Record<string, string>;
+    files: Files;
     processes(): FluxerProcess[];
     stop(pids: number[], force: boolean): void;
     start(): void;
@@ -48,16 +49,6 @@ async function close(machine: Machine, open: number[]): Promise<void> {
         await machine.wait(1000);
     }
     throw new Error("Fluxer is still running or updating. Try again in a few minutes.");
-}
-
-function writeFiles({ home, files }: Machine) {
-    mkdirSync(home, { recursive: true });
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(home, name), text);
-}
-
-function removeFiles({ home, files }: Machine) {
-    for (const name of Object.keys(files)) rmSync(join(home, name), { force: true });
-    if (existsSync(home) && !readdirSync(home).length) rmdirSync(home);
 }
 
 /** Returns whether it did what it was run for. Without a command it asks first. */
@@ -99,9 +90,9 @@ export async function setup(machine: Machine, command?: string): Promise<boolean
     try {
         if (remove) {
             uninstall(dir);
-            removeFiles(machine);
+            removeFiles(machine.home, machine.files);
         } else {
-            writeFiles(machine);
+            writeFiles(machine.home, machine.files);
             install(dir, join(machine.home, "main.mjs"));
         }
     } finally {

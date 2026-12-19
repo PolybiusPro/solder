@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { spawn } from "node:child_process";
-import { readdirSync, readlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 
 import { install, status, uninstall } from "./install.ts";
+import { running as runningOnLinux } from "./linux.ts";
+import { repatch } from "./repatch.ts";
 import { fluxerProcesses, WINDOWS, WINDOWS_FLUXER } from "./windows.ts";
 
 // Fluxer's own Node may be running this, and it would look inside app.asar instead of at it.
@@ -16,17 +17,7 @@ const SOLDER = join(import.meta.dirname, "main.mjs");
 const [command = "status", dir = DEFAULT] = process.argv.slice(2);
 
 // Swapping the archive under a running app breaks its later imports.
-function running(): boolean {
-    if (WINDOWS) return fluxerProcesses(dir).length > 0;
-    const binary = join(resolve(dir), "fluxer");
-    return readdirSync("/proc").some(pid => {
-        try {
-            return readlinkSync(`/proc/${pid}/exe`) === binary;
-        } catch {
-            return false;
-        }
-    });
-}
+const running = () => (WINDOWS ? fluxerProcesses(dir).length > 0 : runningOnLinux(dir));
 
 /** Run by the updater with the new Fluxer as Node (see update.ts). Fluxer must start even if this fails. */
 function updated([option, ...args]: string[]) {
@@ -50,6 +41,9 @@ try {
         console.log(`${command} done: ${dir} is now ${status(dir)}.`);
     } else if (command === "updated") {
         updated(process.argv.slice(3));
+    } else if (command === "repatch" && process.argv[4]) {
+        // Run by the systemd service the Linux installer sets up (see service.ts).
+        console.log(`${dir}: ${await repatch(dir, process.argv[4])}`);
     } else {
         throw new Error("usage: solder [status|install|uninstall] [fluxer folder]");
     }

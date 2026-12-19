@@ -4,23 +4,21 @@ A client mod for [Fluxer](https://fluxer.app) on Linux and Windows. Not affiliat
 
 ## Use
 
-Needs Node 24, pnpm and the Fluxer desktop app. It is looked for in `/usr/lib/fluxer`
-or, on Windows, `%LOCALAPPDATA%\fluxer_desktop\current`.
+Quit Fluxer from the tray first on Linux. The Windows installer closes it for you.
 
-    pnpm install
-    pnpm build
+**Windows:** download [SolderInstaller.exe](https://github.com/PolybiusPro/solder/releases/latest/download/SolderInstaller.exe)
+and double-click it. Run it again to update or remove Solder. It is not signed, so
+Windows may warn about it.
 
-Quit Fluxer from the tray, then patch the install:
+**Linux**, with Fluxer from a deb, rpm or pacman package:
 
-    sudo "$(command -v node)" dist/solder.mjs install
+    curl -fsSL https://github.com/PolybiusPro/solder/releases/latest/download/install.sh | bash
 
-On Windows, where this needs no administrator rights:
+Run it again to update Solder. To remove it:
 
-    node dist/solder.mjs install
+    curl -fsSL https://github.com/PolybiusPro/solder/releases/latest/download/install.sh | bash -s -- uninstall
 
 Start Fluxer as usual. Turn plugins on and off under **Settings -> Solder**.
-`status` says whether the install is patched and `uninstall` puts it back. Each
-takes a Fluxer folder as a last argument.
 
 ## Plugins
 
@@ -64,12 +62,14 @@ is something to set, a config window.
 
 ## Know this first
 
-- `install` renames Fluxer's `app.asar` to `_app.asar` and writes a small one
-  that loads Solder first. On Linux a Fluxer package update overwrites it, so run
-  `install` again afterwards. On Windows, where Fluxer updates itself, Solder puts
-  itself back. Running Fluxer's setup again does remove it.
-- The patched Fluxer loads Solder from this folder. If the folder is missing,
-  Fluxer starts without it.
+- Installing renames Fluxer's `app.asar` to `_app.asar` and writes a small one that
+  loads Solder first, from `~/.local/share/solder` or `%LOCALAPPDATA%\solder`. If
+  that folder is missing, Fluxer starts without Solder.
+- A Fluxer update removes Solder, which then puts itself back. On Linux the systemd
+  service `solder-repatch` does that within seconds, or once Fluxer is closed if it
+  was open. Without systemd, run the installer again after an update. On Windows,
+  after running Fluxer's setup again you have to install Solder again too.
+- The Flatpak and AppImage of Fluxer cannot be patched.
 - Solder adds `'unsafe-eval'` to Fluxer's Content Security Policy. That policy
   is a defence against injected script.
 - GameActivity finds Steam games, also under Proton, and Minecraft. Name any
@@ -80,7 +80,6 @@ is something to set, a config window.
   saver. On Windows only the mouse and keyboard count. Where the desktop gives no
   idle time, Fluxer's own reading is used.
 - Plugins run with full access to your account, so they only ship with Solder.
-- After changing Solder, `pnpm build` and restart Fluxer. No reinstall needed.
 
 ## Writing a plugin
 
@@ -90,6 +89,20 @@ Fluxer's `module-map.json`. `overrides` replaces an export by its original name;
 `patches` edits a module's minified source.
 
 ## Develop
+
+Needs Node 24 and pnpm. To run Fluxer with Solder from this folder, quit Fluxer, then:
+
+    pnpm install
+    pnpm build
+    sudo "$(command -v node)" dist/solder.mjs install
+
+On Windows, where this needs no administrator rights:
+
+    node dist/solder.mjs install
+
+After changing Solder, `pnpm build` and restart Fluxer. No reinstall needed, except after
+a Fluxer update on Linux. `status` says whether Fluxer is patched and `uninstall` puts it
+back. Each takes a Fluxer folder as a last argument.
 
     pnpm test
     pnpm typecheck
@@ -101,15 +114,15 @@ Fluxer's `module-map.json`. `overrides` replaces an export by its original name;
     node dist/solder.mjs install /tmp/fluxer-copy
     SOLDER_SMOKE_COMMAND=/tmp/fluxer-copy/fluxer pnpm smoke
 
-`pnpm build:installer` makes `dist/SolderInstaller.exe`, on Linux too. It needs nothing
-on the Windows machine but Fluxer: double-click it to install Solder, and again to
-update or remove it. It carries a copy of Node, downloaded from nodejs.org on the first
-build, which is why it is 94 MB. It is not signed, so Windows may warn about it. It
-keeps Solder's files in `%LOCALAPPDATA%\solder`.
-
 Set `SOLDER_SMOKE_MODULES=~/.config/fluxer/modules` to test the UI build you use. On
 Windows copy `%LOCALAPPDATA%\fluxer_desktop`, point `SOLDER_SMOKE_COMMAND` at
 `current\Fluxer.exe` in the copy, and find the UI build in `%APPDATA%\fluxer\modules`.
+
+`pnpm build:installer` makes the installers for both systems, on either. Each carries a
+copy of Node, downloaded from nodejs.org on the first build, which is most of its size.
+
+To release, change `version` in `package.json` and push it to `main`. GitHub Actions
+tests, builds the installers and publishes them.
 
 ## License
 
