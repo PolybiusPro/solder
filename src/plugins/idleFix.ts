@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Fluxer's idle timer is sound, but Electron feeds it zeros on KDE Wayland. After ten minutes
-// of those it only counts activity in its own window, and shows you as idle while you play.
+// Fluxer's idle timer is sound, but Electron feeds it zeros on KDE Wayland, and on Windows while
+// you are busy. After ten minutes of those it only counts activity in its own window, and shows
+// you as idle while you play.
 
 import type { Plugin } from "../core/types.ts";
 import { type Get, store } from "./common.ts";
@@ -52,7 +53,7 @@ export function idleFix(getSolder: Get, given?: Page): Plugin {
 
     return {
         name: "IdleFix",
-        description: "Marks you idle by what you do anywhere, not only in Fluxer, and at once when the screen locks. For KDE on Wayland.",
+        description: "Marks you idle by what you do anywhere, not only in Fluxer, and at once when the screen locks. For KDE on Wayland, and Windows.",
         enabledByDefault: true,
         options: {
             minutes: { type: "number", label: "Minutes without activity before you are idle", default: 10, min: 1, max: 1440 },

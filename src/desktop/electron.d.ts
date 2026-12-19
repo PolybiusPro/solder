@@ -6,6 +6,7 @@ declare module "electron" {
         registerPreloadScript(script: { type: "frame"; filePath: string }): string;
     }
     export const app: {
+        getAppPath(): string;
         commandLine: { appendSwitch(name: string): void };
         on(event: "session-created", listener: (session: Session) => void): void;
         whenReady(): Promise<void>;
@@ -17,7 +18,8 @@ declare module "electron" {
         getAllWindows(): { webContents: { executeJavaScript(code: string): Promise<unknown> } }[];
     };
     export const powerMonitor: {
-        on(event: "suspend" | "resume", listener: () => void): void;
+        getSystemIdleTime(): number;
+        on(event: "suspend" | "resume" | "lock-screen" | "unlock-screen", listener: () => void): void;
     };
     export const session: { defaultSession: Session };
 }

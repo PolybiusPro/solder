@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -36,12 +36,14 @@ test("install keeps the original and puts a stub in its place", () => {
 
     assert.equal(status(dir), "patched");
     assert.deepEqual(file(dir, "_app.asar"), original);
-    assert.equal(readlinkSync(join(dir, "resources", "_app.asar.unpacked")), "app.asar.unpacked");
+    // Through the link, as Windows has a junction where Linux has a relative link.
+    writeFileSync(join(dir, "resources", "app.asar.unpacked", "addon.node"), "native");
+    assert.equal(file(dir, join("_app.asar.unpacked", "addon.node")).toString(), "native");
 
     const pkg = JSON.parse(readAsarFile(file(dir, "app.asar"), "package.json").toString());
     assert.deepEqual(pkg, { ...PACKAGE, main: "index.js" });
     const stub = readAsarFile(file(dir, "app.asar"), "index.js").toString();
-    assert.match(stub, /file:\/\/\/opt\/solder\/main\.mjs/);
+    assert.match(stub, /file:\/\/\/(\w:\/)?opt\/solder\/main\.mjs/);
     assert.match(stub, /_app\.asar/);
     assert.match(stub, /dist\/main\/index\.js/);
 });
@@ -74,6 +76,23 @@ test("uninstall restores the original and leaves nothing behind", () => {
     assert.deepEqual(file(dir, "app.asar"), original);
     assert.equal(existsSync(join(dir, "resources", "_app.asar")), false);
     assert.equal(existsSync(join(dir, "resources", "_app.asar.unpacked")), false);
+    assert.equal(existsSync(join(dir, "resources", "app.asar.unpacked")), true);
+});
+
+test("an install that cannot finish leaves Fluxer as it was", () => {
+    const dir = fakeInstall();
+    const original = file(dir, "app.asar");
+    assert.throws(
+        () =>
+            install(dir, "/opt/solder/main.mjs", (from, to) => {
+                if (String(from).endsWith(".solder-new")) throw new Error("locked");
+                renameSync(from, to);
+            }),
+        /locked/,
+    );
+    assert.equal(status(dir), "stock");
+    assert.deepEqual(file(dir, "app.asar"), original);
+    assert.deepEqual(readdirSync(join(dir, "resources")).sort(), ["app.asar", "app.asar.unpacked"]);
 });
 
 test("uninstall of an updated install drops the stale original and keeps the new one", () => {

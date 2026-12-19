@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Finds running games from /proc and Steam's own manifests. Runs in the main process.
+// Finds running games on Linux from /proc and Steam's own manifests. Runs in the main process.
 
 import { readdir, readFile, readlink } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -16,7 +16,7 @@ interface App {
     name: string;
 }
 
-type Rules = Map<string, string>;
+export type Rules = Map<string, string>;
 type Handler = (request: Request) => Response | Promise<Response>;
 
 const PATH = "/solder/games";
@@ -26,7 +26,7 @@ const TOOLS = /^(proton|steamlinuxruntime|steamworks shared)/;
 const WINE = /^wine(64)?(-preloader)?$/;
 /** Programs Wine and Proton run beside every game. */
 const HELPERS = /^(\/\/\?\/|[a-z]:\/windows\/)/i;
-const MINECRAFT = /net\.minecraft\.client\.main\.Main|org\.prismlauncher\.EntryPoint/;
+export const MINECRAFT = /net\.minecraft\.client\.main\.Main|org\.prismlauncher\.EntryPoint/;
 
 /** One per line: "program => name". */
 export function parseRules(text: string): Rules {
@@ -43,12 +43,12 @@ const list = (path: string) => readdir(path).catch(() => [] as string[]);
 const field = (text: string, key: string) => new RegExp(`"${key}"\\s+"([^"]*)"`, "i").exec(text)?.[1] ?? "";
 
 /** Installed Steam apps by lower-case install folder. */
-async function steamApps(home: string): Promise<Map<string, App[]>> {
+export async function steamApps(roots: string[]): Promise<Map<string, App[]>> {
     const libraries = new Set<string>();
-    for (const steam of STEAM.map(path => join(home, path))) {
+    for (const steam of roots) {
         libraries.add(steam);
         const text = await read(join(steam, "steamapps/libraryfolders.vdf"));
-        for (const [, path] of text.matchAll(/"path"\s+"([^"]+)"/g)) libraries.add(path);
+        for (const [, path] of text.matchAll(/"path"\s+"([^"]+)"/g)) libraries.add(path.replaceAll("\\\\", "\\"));
     }
     const apps = new Map<string, App[]>();
     for (const library of libraries) {
@@ -106,7 +106,7 @@ export async function findGames(rules: Rules, { proc = "/proc", home = homedir()
     await Promise.all(
         pids.map(async pid => {
             const folder = join(proc, pid);
-            const name = await identify(folder, rules, () => (apps ??= steamApps(home)));
+            const name = await identify(folder, rules, () => (apps ??= steamApps(STEAM.map(path => join(home, path)))));
             if (!name) return;
             // The program name in stat may hold spaces and brackets, so count from after it.
             const stat = await read(join(folder, "stat"));

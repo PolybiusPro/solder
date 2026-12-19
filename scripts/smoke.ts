@@ -4,14 +4,21 @@
 
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { launch } from "./devtools/launch.ts";
 
+// A patched copy of the install: `node dist/solder.mjs install <copy>`, never the real one here.
+const command = process.env.SOLDER_SMOKE_COMMAND;
+if (!command) throw new Error("Set SOLDER_SMOKE_COMMAND to a patched copy of Fluxer.");
+
+const windows = process.platform === "win32";
 const profile = mkdtempSync(join(tmpdir(), "solder-smoke-"));
 const env = { ...process.env };
-for (const name of ["CONFIG", "DATA", "CACHE"]) {
+// Windows has no variable for the profile folder, but a portable Fluxer keeps it beside itself.
+if (windows) env.FLUXER_PORTABLE = "1";
+else for (const name of ["CONFIG", "DATA", "CACHE"]) {
     env[`XDG_${name}_HOME`] = join(profile, name.toLowerCase());
     mkdirSync(env[`XDG_${name}_HOME`]!);
 }
@@ -19,7 +26,8 @@ for (const name of ["CONFIG", "DATA", "CACHE"]) {
 // Point SOLDER_SMOKE_MODULES at ~/.config/fluxer/modules to test the UI build in daily use.
 // That folder holds downloaded app code only.
 const modules = process.env.SOLDER_SMOKE_MODULES;
-if (modules) cpSync(modules, join(env.XDG_CONFIG_HOME!, "fluxer", "modules"), { recursive: true });
+const config = windows ? join(dirname(command), "data") : env.XDG_CONFIG_HOME!;
+if (modules) cpSync(modules, join(config, "fluxer", "modules"), { recursive: true });
 
 // Loads Fluxer's lazy settings modules without signing in, then exercises the overrides.
 async function probeSettings() {
@@ -135,9 +143,6 @@ async function probeSettings() {
     return out;
 }
 
-// A patched copy of the install: `node dist/solder.mjs install <copy>`, never the real one here.
-const command = process.env.SOLDER_SMOKE_COMMAND;
-if (!command) throw new Error("Set SOLDER_SMOKE_COMMAND to a patched copy of Fluxer.");
 const fluxer = await launch({ command, env });
 const results: Record<string, unknown> = {};
 try {

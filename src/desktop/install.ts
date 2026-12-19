@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Swaps Fluxer's app.asar for a stub that loads Solder first, as Vencord's installer does.
 
-import { existsSync, lstatSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { readAsarFile, writeAsar } from "./asar.ts";
+import { WINDOWS } from "./windows.ts";
 
 const MARK = "// Solder stub";
 
@@ -53,7 +54,7 @@ await import(pathToFileURL(join(original, ${JSON.stringify(originalMain)})).href
 `;
 }
 
-export function install(dir: string, solderMain: string): void {
+export function install(dir: string, solderMain: string, rename = renameSync): void {
     const { app, saved, unpacked, unpackedTarget } = paths(dir);
     const current = status(dir);
     const original = current === "patched" ? saved : app;
@@ -65,11 +66,24 @@ export function install(dir: string, solderMain: string): void {
         "index.js": stub(solderMain, pkg.main),
     }));
     // A stock app.asar beside an old saved one means the package was updated.
-    if (current === "stock") renameSync(app, saved);
-    renameSync(next, app);
+    let moved = false;
+    try {
+        if (current === "stock") {
+            rename(app, saved);
+            moved = true;
+        }
+        rename(next, app);
+    } catch (error) {
+        // On Windows a virus scanner may hold a new file. Fluxer cannot start without an app.asar.
+        if (moved) rename(saved, app);
+        rmSync(next, { force: true });
+        throw error;
+    }
 
     if (existsSync(unpackedTarget) && !lstatSync(unpacked, { throwIfNoEntry: false })) {
-        symlinkSync("app.asar.unpacked", unpacked);
+        // Links need administrator rights on Windows. Junctions do not, but take full paths only.
+        if (WINDOWS) symlinkSync(resolve(unpackedTarget), unpacked, "junction");
+        else symlinkSync("app.asar.unpacked", unpacked);
     }
 }
 
@@ -77,5 +91,6 @@ export function uninstall(dir: string): void {
     const { app, saved, unpacked } = paths(dir);
     if (status(dir) === "patched") renameSync(saved, app);
     else rmSync(saved, { force: true });
-    rmSync(unpacked, { force: true });
+    // Not rmSync, which takes a junction for a folder and refuses.
+    if (lstatSync(unpacked, { throwIfNoEntry: false })) unlinkSync(unpacked);
 }

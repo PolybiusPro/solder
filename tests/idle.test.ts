@@ -16,6 +16,9 @@ const text = (value: string) => {
     return Buffer.concat([words(raw.length), raw, Buffer.alloc(-raw.length & 3)]);
 };
 
+// Windows has no such sockets.
+const wayland = { skip: process.platform === "win32" };
+
 /** A Wayland compositor that knows only the registry and the idle notifier. */
 async function compositor(t: TestContext, globals = ["wl_compositor", "wl_seat", "ext_idle_notifier_v1"]) {
     const folder = mkdtempSync(join(tmpdir(), "solder-idle-"));
@@ -62,7 +65,7 @@ async function until(done: () => boolean) {
     assert.ok(done(), "timed out");
 }
 
-test("the watcher follows the compositor's idle and resume events", async t => {
+test("the watcher follows the compositor's idle and resume events", wayland, async t => {
     const server = await compositor(t);
     let now = 1_000_000;
     const watcher = createIdleWatcher(server.path, () => now);
@@ -79,7 +82,7 @@ test("the watcher follows the compositor's idle and resume events", async t => {
     await until(() => watcher.read() === 1);
 });
 
-test("the watcher gives no reading without a notifier, and does not keep retrying", async t => {
+test("the watcher gives no reading without a notifier, and does not keep retrying", wayland, async t => {
     const server = await compositor(t, ["wl_seat"]);
     const watcher = createIdleWatcher(server.path);
     watcher.read();
@@ -88,7 +91,7 @@ test("the watcher gives no reading without a notifier, and does not keep retryin
     assert.equal(server.connections(), 1);
 });
 
-test("the watcher reconnects after the compositor drops it", async t => {
+test("the watcher reconnects after the compositor drops it", wayland, async t => {
     const server = await compositor(t);
     const watcher = createIdleWatcher(server.path);
     await until(() => watcher.read() !== null);

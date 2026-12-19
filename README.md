@@ -1,10 +1,11 @@
 # Solder
 
-A client mod for [Fluxer](https://fluxer.app) on Linux. Not affiliated with Fluxer.
+A client mod for [Fluxer](https://fluxer.app) on Linux and Windows. Not affiliated with Fluxer.
 
 ## Use
 
-Needs Node 24, pnpm and the Fluxer desktop app in `/usr/lib/fluxer`.
+Needs Node 24, pnpm and the Fluxer desktop app. It is looked for in `/usr/lib/fluxer`
+or, on Windows, `%LOCALAPPDATA%\fluxer_desktop\current`.
 
     pnpm install
     pnpm build
@@ -12,6 +13,10 @@ Needs Node 24, pnpm and the Fluxer desktop app in `/usr/lib/fluxer`.
 Quit Fluxer from the tray, then patch the install:
 
     sudo "$(command -v node)" dist/solder.mjs install
+
+On Windows, where this needs no administrator rights:
+
+    node dist/solder.mjs install
 
 Start Fluxer as usual. Turn plugins on and off under **Settings -> Solder**.
 `status` says whether the install is patched and `uninstall` puts it back. Each
@@ -29,7 +34,7 @@ is something to set, a config window.
 | RelationshipNotifier | Says when a friend removes you, while Fluxer is open | on |
 | BetterFolders | Open folders in their own column; one at a time, closing as you leave | on |
 | ResizeMemberList | Drag the edge of the member list to resize it; double-click resets | on |
-| IdleFix | Idle by what you do anywhere, not only in Fluxer; at once on lock, or after the minutes you set. For KDE on Wayland | on |
+| IdleFix | Idle by what you do anywhere, not only in Fluxer; at once on lock, or after the minutes you set. For KDE on Wayland, and Windows | on |
 | SilentTyping | Never sends the typing indicator | off |
 | SilentSend | Sends every message without notifying | off |
 | NoReplyPing | Replies start with the ping off | off |
@@ -51,7 +56,7 @@ is something to set, a config window.
 | ColoredNames | A colour per author | off |
 | FriendsOnline | Online friend count on the home button | off |
 | KeywordAlert | Alerts on words of your choice | off |
-| VoiceNarrator | Reads out joins and leaves; needs `speech-dispatcher` | off |
+| VoiceNarrator | Reads out joins and leaves; needs `speech-dispatcher` on Linux | off |
 | MuteNewServers | Quietens a server when you join it | off |
 | GameActivity | The game you are playing as your custom status | off |
 | AnimatedRoleIcons | Animated images and emoji as role icons, on self-hosted servers changed to accept them | off |
@@ -60,18 +65,20 @@ is something to set, a config window.
 ## Know this first
 
 - `install` renames Fluxer's `app.asar` to `_app.asar` and writes a small one
-  that loads Solder first. A Fluxer package update overwrites it, so run
-  `install` again afterwards.
+  that loads Solder first. On Linux a Fluxer package update overwrites it, so run
+  `install` again afterwards. On Windows, where Fluxer updates itself, Solder puts
+  itself back. Running Fluxer's setup again does remove it.
 - The patched Fluxer loads Solder from this folder. If the folder is missing,
   Fluxer starts without it.
 - Solder adds `'unsafe-eval'` to Fluxer's Content Security Policy. That policy
   is a defence against injected script.
-- GameActivity finds Steam games, native or under Proton, and Minecraft. Name any
+- GameActivity finds Steam games, also under Proton, and Minecraft. Name any
   others in its settings. Everyone who can see your custom status sees the game,
   and the game list never leaves your machine. After a crash the status can linger
   for up to 15 minutes if you are also signed in elsewhere.
 - With IdleFix a film or a video call counts as activity, as it does for the screen
-  saver. Where the desktop gives no idle time, Fluxer's own reading is used.
+  saver. On Windows only the mouse and keyboard count. Where the desktop gives no
+  idle time, Fluxer's own reading is used.
 - Plugins run with full access to your account, so they only ship with Solder.
 - After changing Solder, `pnpm build` and restart Fluxer. No reinstall needed.
 
@@ -94,7 +101,9 @@ Fluxer's `module-map.json`. `overrides` replaces an export by its original name;
     node dist/solder.mjs install /tmp/fluxer-copy
     SOLDER_SMOKE_COMMAND=/tmp/fluxer-copy/fluxer pnpm smoke
 
-Set `SOLDER_SMOKE_MODULES=~/.config/fluxer/modules` to test the UI build you use.
+Set `SOLDER_SMOKE_MODULES=~/.config/fluxer/modules` to test the UI build you use. On
+Windows copy `%LOCALAPPDATA%\fluxer_desktop`, point `SOLDER_SMOKE_COMMAND` at
+`current\Fluxer.exe` in the copy, and find the UI build in `%APPDATA%\fluxer\modules`.
 
 ## License
 
