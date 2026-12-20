@@ -21,6 +21,9 @@ export const MODULES = {
     menuGroup: `${FEATURES}/ui/action_menu/MenuGroup.tsx`,
     toasts: `${FEATURES}/ui/commands/ToastCommands.ts`,
     clipboard: `${FEATURES}/ui/commands/TextCopyCommands.ts`,
+    tooltip: `${FEATURES}/ui/tooltip/Tooltip.tsx`,
+    windowBehavior: `${FEATURES}/ui/utils/DesktopWindowBehaviorUtils.ts`,
+    persistence: `${FEATURES}/platform/utils/MobXPersistence.ts`,
     username: `${FEATURES}/channel/components/MessageUsername.tsx`,
 };
 

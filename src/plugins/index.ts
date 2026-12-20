@@ -21,10 +21,13 @@ import { settingsPage } from "./settingsPage.ts";
 import { showUsernames } from "./showUsernames.ts";
 import { silentTyping } from "./silentTyping.ts";
 import { solderedTitle } from "./solderedTitle.ts";
+import { createUpdates, updater } from "./updater.ts";
 
 export function createPlugins(getSolder: () => Solder): Plugin[] {
+    const updates = createUpdates(getSolder);
     return [
         settingsPage(getSolder),
+        updater(getSolder, updates),
         callTimer(getSolder),
         showUsernames(getSolder),
         relationshipNotifier(getSolder),
