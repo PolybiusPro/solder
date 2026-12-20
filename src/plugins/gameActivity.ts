@@ -7,6 +7,7 @@ import { type Get, store } from "./common.ts";
 import { BUTTON_PATCH, type Classes, gameActivityButton } from "./gameActivityButton.ts";
 
 const PRESENCE = "fluxer_app/src/features/presence/state/LocalPresence.ts";
+const SETTINGS_UPDATE = "fluxer_app/src/features/user/events/UserSettingsUpdate.ts";
 const CHECK_MS = 15_000;
 // The server keeps a status while any of your devices is online, so one left by a crash must run out.
 const LEASE_MS = 15 * 60_000;
@@ -15,7 +16,11 @@ const RENEW_MS = 60_000;
 const NAME = "GameActivity";
 
 interface Page {
-    scope: { SolderGame?: () => object | null; SolderGameButton?: (classes: Classes) => unknown };
+    scope: {
+        SolderGame?: () => object | null;
+        SolderGameButton?: (classes: Classes) => unknown;
+        SolderSettingsSaved?: () => void;
+    };
     now(): number;
     /** Names of the running games, the latest started first. */
     ask(rules: string): Promise<string[]>;
@@ -41,8 +46,8 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
 
     const option = (key: string) => String(getSolder().option(NAME, key));
 
-    function show(next: string | null) {
-        if (next === text && (next === null || expires - page!.now() > LEASE_MS - RENEW_MS)) return;
+    function show(next: string | null, renew = false) {
+        if (next === text && (next === null || (!renew && expires - page!.now() > LEASE_MS - RENEW_MS))) return;
         text = next;
         expires = page!.now() + LEASE_MS;
         store(getSolder, PRESENCE)?.updatePresence();
@@ -66,6 +71,9 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
     }
 
     const leave = () => show(null);
+    // Saved settings put your own status back for everyone else, but Fluxer sees no change to send.
+    // A new lease is a change, so the game goes out again.
+    const settingsSaved = () => show(text, true);
 
     const button = gameActivityButton(getSolder, {
         state: () => (getSolder().isEnabled(NAME) && getSolder().option(NAME, "button") === true ? (wanted() ? "on" : "off") : "gone"),
@@ -99,6 +107,11 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
                 find: /(\(0,[\w$]+\.[\w$]+\)\()([\w$]+\.getCustomStatus\(\)\);this\.customStatus=)/,
                 replace: "$1window.SolderGame?.()??$2",
             },
+            {
+                module: SETTINGS_UPDATE,
+                find: /[\w$]+\.default\.updateUserSettings\([\w$]+\)/,
+                replace: "$&,window.SolderSettingsSaved?.()",
+            },
             BUTTON_PATCH,
         ],
         check,
@@ -106,6 +119,7 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
             page = given ?? real();
             page.scope.SolderGame = status;
             page.scope.SolderGameButton = button;
+            page.scope.SolderSettingsSaved = settingsSaved;
             poll = setInterval(() => void check(), CHECK_MS);
             if (typeof window !== "undefined") window.addEventListener("pagehide", leave);
             void check();
@@ -118,6 +132,7 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
             show(null);
             delete page?.scope.SolderGame;
             delete page?.scope.SolderGameButton;
+            delete page?.scope.SolderSettingsSaved;
             changed();
         },
         optionsChanged() {

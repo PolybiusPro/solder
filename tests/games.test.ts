@@ -208,7 +208,7 @@ test("only Solder's own address is answered, with the rules passed on", async ()
 function activity(set: Record<string, unknown> = {}) {
     const state = { games: [] as string[], updates: 0, now: 1_000_000, asked: "", fails: false };
     let solder!: Solder;
-    const scope: { SolderGame?: () => any } = {};
+    const scope: { SolderGame?: () => any; SolderSettingsSaved?: () => void } = {};
     const plugin = gameActivity(() => solder, {
         scope,
         now: () => state.now,
@@ -307,6 +307,43 @@ test("GameActivity clears the status when stopped, even with a check under way",
     await late;
     assert.equal(scope.SolderGame, undefined);
     assert.equal(state.updates, 2);
+});
+
+test("GameActivity sends the game again at once when the server puts your saved status back", async t => {
+    const { plugin, state, scope } = activity();
+    t.after(() => plugin.stop!());
+    plugin.start!();
+    await plugin.check();
+    scope.SolderSettingsSaved!();
+    assert.equal(state.updates, 0, "nothing to send with no game running");
+
+    state.games = ["Factorio"];
+    await plugin.check();
+    assert.equal(state.updates, 1);
+    state.now += 5_000;
+    scope.SolderSettingsSaved!();
+    assert.equal(state.updates, 2);
+    assert.equal(Date.parse(scope.SolderGame!().expiresAt), state.now + 15 * 60_000, "a new lease, so Fluxer sees a change to send");
+
+    plugin.stop!();
+    assert.equal(scope.SolderSettingsSaved, undefined);
+});
+
+test("the settings patch tells GameActivity after Fluxer applies the server's settings", () => {
+    const source = "function a(e,t){s.default.updateUserSettings(e),i.A.sortGuilds()}";
+    const { applied, source: patched } = patchSource(source, gameActivity(() => ({}) as Solder).patches!);
+    assert.equal(applied.length, 1);
+    const order: string[] = [];
+    const run = (window: object) =>
+        new Function("window", "s", "i", `${patched};a({})`)(
+            window,
+            { default: { updateUserSettings: () => void order.push("settings") } },
+            { A: { sortGuilds: () => void order.push("guilds") } },
+        );
+    run({ SolderSettingsSaved: () => void order.push("game") });
+    assert.deepEqual(order, ["settings", "game", "guilds"]);
+    run({});
+    assert.deepEqual(order.slice(3), ["settings", "guilds"]);
 });
 
 test("the presence patch prefers the game over your own status", () => {
