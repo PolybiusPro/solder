@@ -97,6 +97,7 @@ search, a filter and, where there is something to set, a config window.
 | CallTimer | Shows the time spent in the current call | On |
 | [IdleFix](#idlefix) | Marks you idle by what you do anywhere, not only in Fluxer. For KDE on Wayland, and Windows | On |
 | RelationshipNotifier | Tells you when a friend removes you, while Fluxer is open | On |
+| StopStreaming | Adds a button beside the one that leaves the call, to stop your stream | On |
 | FriendsOnline | Shows the online friend count on the home button | Off |
 | [GameActivity](#gameactivity) | Shows the game you are playing as your custom status | Off |
 | GameActivityToggle | Adds a button beside mute and deafen to show or hide that game | Off |

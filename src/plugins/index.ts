@@ -21,6 +21,7 @@ import { settingsPage } from "./settingsPage.ts";
 import { showUsernames } from "./showUsernames.ts";
 import { silentTyping } from "./silentTyping.ts";
 import { solderedTitle } from "./solderedTitle.ts";
+import { stopStreaming } from "./stopStreaming.ts";
 import { createUpdates, updater } from "./updater.ts";
 
 export function createPlugins(getSolder: () => Solder): Plugin[] {
@@ -29,6 +30,7 @@ export function createPlugins(getSolder: () => Solder): Plugin[] {
         settingsPage(getSolder, updates),
         updater(getSolder, updates),
         callTimer(getSolder),
+        stopStreaming(getSolder),
         showUsernames(getSolder),
         relationshipNotifier(getSolder),
         idleFix(getSolder),
