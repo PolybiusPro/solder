@@ -22,6 +22,8 @@ const RESOURCE = "NODE_SEA_BLOB";
 const RCDATA = 10;
 const ICON = 3;
 const ICON_GROUP = 14;
+/** A program with windows of its own, for which no terminal is opened. */
+const WINDOWED = 2;
 const ENGLISH = { lang: 1033, codepage: 1200 };
 
 let sums: string | undefined;
@@ -60,6 +62,7 @@ async function application(entry: string, assets: string[]): Promise<Buffer> {
         platform: "node",
         target: "node24",
         legalComments: "inline",
+        define: { SOLDER_VERSION: JSON.stringify(version) },
     });
     writeFileSync(config, JSON.stringify({
         main: script,
@@ -79,6 +82,7 @@ async function application(entry: string, assets: string[]): Promise<Buffer> {
 async function windows(blob: Buffer): Promise<string> {
     // Node's signature would no longer hold, so it is left out.
     const exe = NtExecutable.from(await released("win-x64/node.exe"), { ignoreCert: true });
+    exe.newHeader.optionalHeader.subsystem = WINDOWED;
     const resources = NtExecutableResource.from(exe);
     // Node's name and icon would pass this off as Node.
     resources.entries = resources.entries.filter(({ type }) => type !== ICON && type !== ICON_GROUP);

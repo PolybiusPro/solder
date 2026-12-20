@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the Windows installer does, apart from the system calls it needs (see installer.ts).
+// What the Windows installer does to Fluxer, apart from the system calls it needs (see installer.ts).
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -18,8 +18,6 @@ export interface Machine {
     stop(pids: number[], force: boolean): void;
     start(): void;
     wait(ms: number): Promise<void>;
-    /** The line typed, or undefined if the window was closed instead. */
-    ask(text: string): Promise<string | undefined>;
     say(text: string): void;
 }
 
@@ -51,54 +49,42 @@ async function close(machine: Machine, open: number[]): Promise<void> {
     throw new Error("Fluxer is still running or updating. Try again in a few minutes.");
 }
 
-/** Returns whether it did what it was run for. Without a command it asks first. */
-export async function setup(machine: Machine, command?: string): Promise<boolean> {
-    const { dir, say } = machine;
-    if (!existsSync(join(dir, "resources"))) {
-        throw new Error(`Fluxer was not found in ${dir}. Install it from https://fluxer.app/download and run this again.`);
-    }
-    const patched = status(dir) === "patched";
-    if (command === "status") {
-        say(`${dir} is ${status(dir)}.`);
-        return true;
-    }
-    if (command !== undefined && command !== "install" && command !== "uninstall") {
-        throw new Error("usage: SolderInstaller [status|install|uninstall] [fluxer folder]");
-    }
+export type Change = "install" | "uninstall";
 
-    const open = machine.processes().filter(({ updater }) => !updater).map(({ pid }) => pid);
-    let remove = command === "uninstall";
-    if (command === undefined) {
-        if (open.length) say("Fluxer is open. It will be closed and opened again, so leave any call first.\n");
-        const answer = await machine.ask(
-            patched
-                ? "Solder is installed. Press Enter to update it, or type remove and press Enter to take it out: "
-                : "Press Enter to add Solder to Fluxer, or close this window to leave it as it is: ",
-        );
-        const choice = answer?.trim().toLowerCase();
-        if (choice === "remove" && patched) remove = true;
-        else if (choice !== "") {
-            say("Nothing was changed.");
-            return false;
-        }
-    } else if (open.length) {
-        throw new Error("Fluxer is running. Quit it from the tray first.");
-    }
+/** Fluxer's own processes, without its updater. */
+export const openIn = (machine: Machine): number[] => machine.processes().filter(({ updater }) => !updater).map(({ pid }) => pid);
 
+/** Closes Fluxer if it is open, makes the change and opens it again. Resolves to what to say. */
+export async function change(machine: Machine, what: Change): Promise<string> {
+    const { dir, home, files, say } = machine;
+    const open = openIn(machine);
     say(open.length ? "Closing Fluxer..." : "Working...");
     await close(machine, open);
     try {
-        if (remove) {
+        if (what === "uninstall") {
             uninstall(dir);
-            removeFiles(machine.home, machine.files);
+            removeFiles(home, files);
         } else {
-            writeFiles(machine.home, machine.files);
-            install(dir, join(machine.home, "main.mjs"));
+            writeFiles(home, files);
+            install(dir, join(home, "main.mjs"));
         }
     } finally {
         if (open.length) machine.start();
     }
     const next = open.length ? "Fluxer is starting again." : "Start Fluxer as usual.";
-    say(remove ? `Solder is removed. ${next}` : `Solder is installed. ${next} Its plugins are under Settings -> Solder.`);
-    return true;
+    return what === "uninstall" ? `Solder is removed. ${next}` : `Solder is installed. ${next} Its plugins are under Settings -> Solder.`;
+}
+
+/** For the command line, which leaves closing Fluxer to the user. */
+export async function setup(machine: Machine, command: string): Promise<void> {
+    const { dir, say } = machine;
+    if (!existsSync(join(dir, "resources"))) {
+        throw new Error(`Fluxer was not found in ${dir}. Install it from https://fluxer.app/download and run this again.`);
+    }
+    if (command === "status") return say(`${dir} is ${status(dir)}.`);
+    if (command !== "install" && command !== "uninstall") {
+        throw new Error("usage: SolderInstaller [status|install|uninstall] [fluxer folder]");
+    }
+    if (openIn(machine).length) throw new Error("Fluxer is running. Quit it from the tray first.");
+    say(await change(machine, command));
 }
