@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { promisify } from "node:util";
 
 export const WINDOWS = process.platform === "win32";
 
@@ -10,6 +11,34 @@ export const WINDOWS = process.platform === "win32";
 export const POWERSHELL = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 
 export const WINDOWS_FLUXER = join(process.env.LOCALAPPDATA ?? "", "fluxer_desktop", "current");
+
+/** The app folder meant by a path that was typed, pasted or chosen. */
+export function fluxerFolder(path: string): string | undefined {
+    // Explorer copies paths with quotes around them.
+    const plain = path.trim().replace(/^"|"$/g, "");
+    if (!isAbsolute(plain)) return;
+    const folder = resolve(plain);
+    const candidates = basename(folder).toLowerCase() === "fluxer.exe" ? [dirname(folder)] : [folder, join(folder, "current")];
+    return candidates.find(dir => existsSync(join(dir, "Fluxer.exe")) && existsSync(join(dir, "resources", "app.asar")));
+}
+
+/** Where Fluxer runs from, then where the list of installed apps has it, a line each. */
+async function knownToWindows(): Promise<string> {
+    const query = `
+$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+Get-Process -Name Fluxer | ForEach-Object Path
+$uninstall = '\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+Get-ItemProperty ('HKCU:' + $uninstall), ('HKLM:' + $uninstall) | Where-Object DisplayName -eq 'Fluxer' | ForEach-Object InstallLocation`;
+    return (await promisify(execFile)(POWERSHELL, ["-NoProfile", "-Command", query], { windowsHide: true })).stdout;
+}
+
+export async function findWindowsFluxer(usual = WINDOWS_FLUXER, ask = knownToWindows): Promise<string | undefined> {
+    const found = fluxerFolder(usual);
+    if (found) return found;
+    const known = await ask().catch(() => "");
+    return known.split(/\r?\n/).map(fluxerFolder).find(Boolean);
+}
 
 export interface FluxerProcess {
     pid: number;
