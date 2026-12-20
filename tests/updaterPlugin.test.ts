@@ -4,7 +4,7 @@ import { type TestContext, test } from "node:test";
 import { patchSource } from "../src/core/patcher.ts";
 import { createSolder, type Solder } from "../src/core/solder.ts";
 import type { PatcherResult, UpdateState } from "../src/desktop/updater.ts";
-import { createUpdates, updater } from "../src/plugins/updater.ts";
+import { createUpdates, describeUpdate, updater } from "../src/plugins/updater.ts";
 
 const HEADER =
     '(0,n.jsx)("button",{type:"button",className:u.rB,onClick:l,disabled:"updating"===i,children:(0,n.jsx)(r,{className:"updating"===i?u.Do:u.l_})});let q=0;return[!q&&(0,n.jsx)(ex,{"data-flx":"channel.channel-header.updater-icon"}),!q&&1]';
@@ -157,4 +157,27 @@ test("it checks at start and every 6 hours, and stops when turned off", t => {
 test("a check that cannot be made is ignored", async t => {
     const { render, toasts, solder } = await started(t, {});
     assert.deepEqual([render(), toasts, solder.errors], [null, [], []]);
+});
+
+test("the settings line says where things stand", () => {
+    for (const [state, phase, expected] of [
+        [undefined, "idle", { text: "Solder" }],
+        [BASE, "idle", { text: "Solder 1.1.0", button: "Check now" }],
+        [BASE, "checking", { text: "Solder 1.1.0. Checking..." }],
+        [BASE, "checked", { text: "Solder 1.1.0. Up to date.", button: "Check now" }],
+        [{ ...BASE, error: "offline" }, "checked", { text: "Solder 1.1.0. Could not check for updates: offline", button: "Check now" }],
+        [{ ...BASE, ready: "1.2.0" }, "checked", { text: "Solder 1.1.0. Version 1.2.0 is ready.", button: "Restart to update" }],
+        [{ ...BASE, ready: "1.2.0", error: "offline" }, "checked", { text: "Solder 1.1.0. Version 1.2.0 is ready.", button: "Restart to update" }],
+        [{ ...BASE, patcher: true }, "idle", { text: "Solder 1.1.0. One step is left, which needs your password.", button: "Finish updating" }],
+        [{ ...BASE, clone: true }, "idle", { text: "Solder 1.1.0, built from source. It does not update itself." }],
+    ] as const) {
+        assert.deepEqual(describeUpdate(state, phase), expected);
+    }
+});
+
+test("a check that gets no answer does not pass for being up to date", async t => {
+    const { updates, main } = await started(t, { state: BASE });
+    main.state = undefined;
+    await updates.check();
+    assert.equal(updates.current()?.error, "no answer");
 });

@@ -2,6 +2,7 @@
 
 import type { Solder } from "../core/solder.ts";
 import type { OptionDef, Plugin } from "../core/types.ts";
+import { describeUpdate, type Updates } from "./updater.ts";
 
 const UTILS = "fluxer_app/src/features/user/components/settings_utils";
 const REACT = "npm/react/cjs/react.production.js";
@@ -19,7 +20,7 @@ const BUTTON = { ...FIELD, cursor: "pointer" };
 const CSS = `#solder-config::backdrop{background:rgba(0,0,0,.65)}
 #solder-config{margin:auto;background:var(--background-secondary);color:var(--text-primary);border:1px solid var(--border-color);border-radius:10px;padding:24px;width:min(460px,90vw)}`;
 
-export function settingsPage(getSolder: () => Solder, reload = () => location.reload()): Plugin {
+export function settingsPage(getSolder: () => Solder, updates: Updates, reload = () => location.reload()): Plugin {
     // Fluxer's own React, so that hooks and elements work inside its tree.
     const react = () => getSolder().find(REACT);
     const h = (...args: unknown[]) => react().createElement(...args);
@@ -193,6 +194,26 @@ export function settingsPage(getSolder: () => Solder, reload = () => location.re
         );
     }
 
+    function UpdateLine() {
+        const React = react();
+        const state = React.useSyncExternalStore(updates.watch, updates.current);
+        const [phase, setPhase] = React.useState("idle");
+        // Also with the Updater plugin off, which has nothing to show until then.
+        React.useEffect(() => void updates.load(), []);
+        const { text, button } = describeUpdate(state, phase);
+        async function check() {
+            setPhase("checking");
+            await updates.check();
+            setPhase("checked");
+        }
+        return h(
+            "div",
+            { style: { display: "flex", gap: "12px", alignItems: "center", minHeight: "36px" } },
+            h("span", { role: "status", style: { flex: 1 } }, text),
+            button ? h("button", { type: "button", style: BUTTON, onClick: button === "Check now" ? check : updates.act }, button) : null,
+        );
+    }
+
     function Tab() {
         const React = react();
         const solder = getSolder();
@@ -222,6 +243,7 @@ export function settingsPage(getSolder: () => Solder, reload = () => location.re
             "div",
             { style: { display: "flex", flexDirection: "column", gap: "16px" } },
             heading,
+            h(UpdateLine),
             waiting.length
                 ? h(
                       "div",

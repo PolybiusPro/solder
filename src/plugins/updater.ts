@@ -45,8 +45,9 @@ export function createUpdates(getSolder: Get, page = real) {
     async function take(answer: Promise<UpdateState>) {
         try {
             current = await answer;
-        } catch {
-            // Not GitHub, whose failures are part of an answer. What is known stands.
+        } catch (error) {
+            // Not from GitHub, whose failures are part of an answer. What is known stands.
+            if (current) current = { ...current, error: error instanceof Error ? error.message : String(error) };
         }
         changed();
     }
@@ -89,6 +90,19 @@ export function createUpdates(getSolder: Get, page = real) {
         /** What the button does. */
         act: () => (acting ??= run().finally(() => (acting = undefined))),
     };
+}
+
+/** The version line in Settings. "checked" is after a check made there. */
+export function describeUpdate(state: UpdateState | undefined, phase: "idle" | "checking" | "checked"): { text: string; button?: string } {
+    if (!state) return { text: "Solder" };
+    const name = `Solder ${state.version}`;
+    if (state.clone) return { text: `${name}, built from source. It does not update itself.` };
+    if (phase === "checking") return { text: `${name}. Checking...` };
+    if (state.ready) return { text: `${name}. Version ${state.ready} is ready.`, button: "Restart to update" };
+    if (state.patcher) return { text: `${name}. One step is left, which needs your password.`, button: "Finish updating" };
+    const button = "Check now";
+    if (state.error) return { text: `${name}. Could not check for updates: ${state.error}`, button };
+    return { text: phase === "checked" ? `${name}. Up to date.` : name, button };
 }
 
 /** Fluxer's own class names for its update button. */

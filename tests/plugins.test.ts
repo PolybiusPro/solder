@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { patchSource } from "../src/core/patcher.ts";
 import type { Solder } from "../src/core/solder.ts";
+import type { UpdateState } from "../src/desktop/updater.ts";
 import { solderedTitle } from "../src/plugins/solderedTitle.ts";
 import { settingsPage } from "../src/plugins/settingsPage.ts";
+import type { Updates } from "../src/plugins/updater.ts";
 
 const state: unknown[] = [];
 let cursor = 0;
@@ -15,6 +17,8 @@ const React = {
         const set = (next: any) => void (state[at] = typeof next === "function" ? next(state[at]) : next);
         return [state[at], set];
     },
+    useEffect: (run: () => void) => run(),
+    useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
 };
 
 function fakeSolder() {
@@ -39,9 +43,26 @@ function fakeSolder() {
     return { solder, toggled, saved };
 }
 
-function override(exportName: string, original: any) {
+function fakeUpdates() {
+    const did: string[] = [];
+    const current = { version: "1.1.0", clone: false, patcher: false } as UpdateState;
+    const updates: Updates = {
+        current: () => current,
+        changed() {},
+        watch: () => () => {},
+        load: async () => void did.push("load"),
+        async check() {
+            did.push("check");
+            current.ready = "1.2.0";
+        },
+        act: async () => void did.push("act"),
+    };
+    return { updates, did };
+}
+
+function override(exportName: string, original: any, updates = fakeUpdates().updates) {
     const { solder, toggled, saved } = fakeSolder();
-    const found = settingsPage(() => solder).overrides!.find(o => o.exportName === exportName)!;
+    const found = settingsPage(() => solder, updates).overrides!.find(o => o.exportName === exportName)!;
     return { wrapped: found.wrap(original), toggled, saved };
 }
 
@@ -88,6 +109,20 @@ test("the tab shows plugin cards with switches, problems and the reload notice",
         assert.ok(nodes.includes(text), text);
     }
     assert.ok(!nodes.includes("This page."));
+});
+
+test("the version line checks for an update, then offers it", async () => {
+    const { updates, did } = fakeUpdates();
+    const { wrapped } = override("getSettingsTabComponent", () => null, updates);
+    const Tab = wrapped("solder");
+    const button = (text: string) => draw(Tab).find(n => n?.type === "button" && n.children.includes(text));
+    assert.ok(draw(Tab).includes("Solder 1.1.0"));
+    assert.ok(did.includes("load"), "also with the plugin off");
+    const checking = button("Check now").props.onClick();
+    assert.ok(draw(Tab).includes("Solder 1.1.0. Checking..."));
+    await checking;
+    button("Restart to update").props.onClick();
+    assert.deepEqual(did.filter(what => what !== "load"), ["check", "act"]);
 });
 
 test("search and filter narrow the cards", () => {

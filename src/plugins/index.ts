@@ -26,7 +26,7 @@ import { createUpdates, updater } from "./updater.ts";
 export function createPlugins(getSolder: () => Solder): Plugin[] {
     const updates = createUpdates(getSolder);
     return [
-        settingsPage(getSolder),
+        settingsPage(getSolder, updates),
         updater(getSolder, updates),
         callTimer(getSolder),
         showUsernames(getSolder),
