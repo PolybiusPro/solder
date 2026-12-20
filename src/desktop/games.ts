@@ -124,7 +124,7 @@ async function identify(folder: string, rules: Rules, installed: Library): Promi
     const steam = /\/steamapps\/common\/([^/]+)\//i.exec(path)?.[1].toLowerCase();
     if (steam && TOOLS.test(steam)) return;
     // Wine's own programs can outlive the game.
-    if ((wine && HELPERS.test(path)) || basename(exe) === "wineserver" || STEAM_CLIENT.test(exe)) return;
+    if ((wine && HELPERS.test(path)) || basename(exe) === "wineserver" || STEAM_CLIENT.test(path)) return;
 
     let candidates: App[] = [];
     if (steam) {
