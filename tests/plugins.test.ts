@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { patchSource } from "../src/core/patcher.ts";
 import type { Solder } from "../src/core/solder.ts";
-import { demo } from "../src/plugins/demo.ts";
+import { solderedTitle } from "../src/plugins/solderedTitle.ts";
 import { settingsPage } from "../src/plugins/settingsPage.ts";
 
 const state: unknown[] = [];
@@ -111,19 +111,19 @@ test("the cog opens a config window whose fields save", () => {
     assert.deepEqual(saved, [["Tuned", "on", true]]);
 });
 
-test("the demo patch marks the title bar", () => {
+test("the SolderedTitle patch marks the title bar", () => {
     const source = '({"data-flx":"app.native-titlebar.left",children:1})';
-    const patched = patchSource(source, demo().patches!).source;
+    const patched = patchSource(source, solderedTitle().patches!).source;
     assert.equal((0, eval)(patched)["data-solder"], "on");
 });
 
-test("the demo adds its style on start and removes it on stop", () => {
+test("SolderedTitle adds its style on start and removes it on stop", () => {
     const attached: any[] = [];
     const doc = {
         createElement: () => ({ textContent: "", remove: () => attached.pop() }),
         documentElement: { append: (node: unknown) => attached.push(node) },
     } as unknown as Document;
-    const plugin = demo(() => doc);
+    const plugin = solderedTitle(() => doc);
     plugin.start!();
     assert.match(attached[0].textContent, /soldered/);
     plugin.stop!();

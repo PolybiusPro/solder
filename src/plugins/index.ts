@@ -10,7 +10,6 @@ import { hideAttachments, jumpToTop, serverInfo, viewRaw } from "./menus.ts";
 import { animatedRoleIcons } from "./animatedRoleIcons.ts";
 import { betterFolders } from "./betterFolders.ts";
 import { callTimer } from "./callTimer.ts";
-import { demo } from "./demo.ts";
 import { gameActivity } from "./gameActivity.ts";
 import { gameActivityToggle } from "./gameActivityToggle.ts";
 import { idleFix } from "./idleFix.ts";
@@ -21,6 +20,7 @@ import { serverCopy } from "./serverCopy.ts";
 import { settingsPage } from "./settingsPage.ts";
 import { showUsernames } from "./showUsernames.ts";
 import { silentTyping } from "./silentTyping.ts";
+import { solderedTitle } from "./solderedTitle.ts";
 
 export function createPlugins(getSolder: () => Solder): Plugin[] {
     return [
@@ -57,6 +57,6 @@ export function createPlugins(getSolder: () => Solder): Plugin[] {
         gameActivity(getSolder),
         gameActivityToggle(getSolder),
         animatedRoleIcons(getSolder),
-        demo(),
+        solderedTitle(),
     ];
 }

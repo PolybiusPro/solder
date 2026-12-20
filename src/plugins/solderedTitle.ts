@@ -2,10 +2,10 @@
 
 import type { Plugin } from "../core/types.ts";
 
-export function demo(getDocument: () => Document = () => document): Plugin {
+export function solderedTitle(getDocument: () => Document = () => document): Plugin {
     let style: HTMLStyleElement | undefined;
     return {
-        name: "Demo",
+        name: "SolderedTitle",
         description: 'Writes "soldered" in the title bar. Proves that patching works.',
         enabledByDefault: false,
         patches: [

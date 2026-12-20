@@ -59,7 +59,7 @@ is something to set, a config window.
 | GameActivity | The game you are playing as your custom status | off |
 | GameActivityToggle | A button beside mute and deafen to show or hide that game | off |
 | AnimatedRoleIcons | Animated images and emoji as role icons, on self-hosted servers changed to accept them | off |
-| Demo | Writes "soldered" in the title bar | off |
+| SolderedTitle | Writes "soldered" in the title bar | off |
 
 ## Know this first
 
