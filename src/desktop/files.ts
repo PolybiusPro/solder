@@ -7,7 +7,8 @@ import { join } from "node:path";
 
 export type Files = Record<string, string>;
 
-const WAITING = "update";
+/** Where in the folder an update waits. */
+export const WAITING = "update";
 /** Renamed once complete, so that an update cut off halfway is never used. */
 const PARTIAL = "update.new";
 const VERSION = "version";
