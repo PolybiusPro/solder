@@ -33,6 +33,11 @@ function machine() {
     const find = createWindowsFinder(async (program, args) => {
         asked.push(program);
         if (program === "tasklist") return state.programs.map((name, index) => `"${name}","${index * 4}","Console","1","8 K"`).join("\r\n");
+        if (program === "reg" && args[1].includes("GameConfigStore")) {
+            // It also fails when there is nothing to list.
+            if (!state.seen.length) throw new Error("not found");
+            return state.seen.map(({ path }, index) => `\r\nHKEY_CURRENT_USER\\System\\GameConfigStore\\Children\\${index}\r\n    MatchedExeFullPath    REG_SZ    ${path}\r\n`).join("");
+        }
         if (program === "reg") {
             if (!state.steam) throw new Error("not found");
             return `\r\nHKEY_CURRENT_USER\\Software\\Valve\\Steam\r\n    SteamPath    REG_SZ    ${steam}\r\n    RunningAppID    REG_DWORD    0x${state.running.toString(16)}\r\n`;
@@ -170,6 +175,18 @@ test("a game that Windows recognises a moment after it starts is still found", a
     assert.deepEqual(await names(), []);
     state.seen = [{ path, title: "New" }];
     assert.deepEqual(await names(), ["New"]);
+});
+
+test("a game that Windows recognises long after it starts is found, with one more look", async () => {
+    const { state, looks, names } = machine();
+    const path = "D:\\Indie\\new.exe";
+    state.programs = ["new.exe"];
+    state.paths = { "new.exe": path };
+    for (let check = 0; check < 5; check++) assert.deepEqual(await names(), []);
+    const before = looks();
+    state.seen = [{ path, title: "New" }];
+    for (let check = 0; check < 5; check++) assert.deepEqual(await names(), ["New"]);
+    assert.equal(looks(), before + 1);
 });
 
 test("more processes of a running program are not looked up", async () => {

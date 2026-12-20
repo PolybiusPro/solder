@@ -21,6 +21,7 @@ interface Survey {
 }
 
 const STEAM_KEY = "HKCU\\Software\\Valve\\Steam";
+const SEEN_KEY = "HKCU\\System\\GameConfigStore\\Children";
 const BEDROCK = "minecraft.windows.exe";
 const JAVA = /^javaw?\.exe$/;
 /** How the launchers that list their games among Windows' installed apps remove them. */
@@ -65,6 +66,8 @@ export function createWindowsFinder(
     let seenByWindows: { name: string; path: string }[] = [];
     /** Windows may take a moment to recognise a game, so what is new is looked at twice. */
     let again = false;
+    /** The games Windows had recognised at the last check, as reg lists them. It may add one long after it started. */
+    let recognised = "";
     /** When each running game was first seen. */
     let since = new Map<string, number>();
 
@@ -119,8 +122,10 @@ export function createWindowsFinder(
         const byName = new Map([...programs].map(([key, program]) => [key.slice(key.indexOf(" ") + 1), program]));
         const known = ({ name, pid }: (typeof running)[number]) => programs.get(`${pid} ${name}`) ?? (JAVA.test(name) ? undefined : byName.get(name));
         const fresh = running.some(program => !known(program));
-        const closer = fresh || again ? await look() : undefined;
+        const listed = await ask("reg", ["query", SEEN_KEY, "/s", "/v", "MatchedExeFullPath"]).catch(() => "");
+        const closer = fresh || again || listed !== recognised ? await look() : undefined;
         again = fresh;
+        recognised = listed;
         programs = new Map(
             running.map(program => [`${program.pid} ${program.name}`, closer?.get(program.pid) ?? known(program) ?? { path: "", line: "" }]),
         );
