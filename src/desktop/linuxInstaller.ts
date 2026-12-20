@@ -48,7 +48,8 @@ try {
                 dir: folder ? resolve(folder) : findFluxer(),
                 flatpak: FLATPAKS.some(path => existsSync(path) && readdirSync(path).some(name => /fluxer/i.test(name))),
                 home: join(data?.startsWith("/") ? data : join(homedir(), ".local/share"), "solder"),
-                files: { "main.mjs": asset("main.mjs"), "preload.cjs": asset("preload.cjs") },
+                // Root runs a copy of solder.mjs. This one is for comparing and updating that (see updater.ts).
+                files: Object.fromEntries(["main.mjs", "preload.cjs", "solder.mjs"].map(name => [name, asset(name)])),
                 writable(dir) {
                     try {
                         accessSync(join(dir, "resources"), constants.W_OK);
