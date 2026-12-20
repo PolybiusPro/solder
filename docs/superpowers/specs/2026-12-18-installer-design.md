@@ -122,6 +122,7 @@ The one-line install comes first. Building from a clone moves under Develop.
   installer says so when it finds the Flatpak.
 - Fluxer Canary.
 - Solder updating itself. New versions come from running the command again.
+  (Since replaced by the updater, see 2026-12-20-updater-design.md.)
 - A menu or a graphical installer.
 
 ## Needs the user

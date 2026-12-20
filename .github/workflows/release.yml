@@ -77,6 +77,9 @@ jobs:
             dist/SolderInstaller.exe
             dist/solder-installer-linux-*.gz
             dist/install.sh
+            dist/main.mjs
+            dist/preload.cjs
+            dist/solder.mjs
           if-no-files-found: error
 
   # Without Fluxer here, an installer that starts at all says that it was not found.
@@ -122,6 +125,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
+          # The last three are what Solder updates itself with (see src/desktop/updater.ts).
           cat > notes.md <<'NOTES'
           **Windows:** download `SolderInstaller.exe` and double-click it. It is not signed, so Windows may warn about it.
 
@@ -130,4 +134,5 @@ jobs:
               curl -fsSL https://github.com/PolybiusPro/solder/releases/latest/download/install.sh | bash
           NOTES
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Solder $VERSION" --notes-file notes.md \
-            SolderInstaller.exe install.sh solder-installer-linux-x64.gz solder-installer-linux-arm64.gz
+            SolderInstaller.exe install.sh solder-installer-linux-x64.gz solder-installer-linux-arm64.gz \
+            main.mjs preload.cjs solder.mjs

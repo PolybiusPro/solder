@@ -7,18 +7,23 @@ A client mod for [Fluxer](https://fluxer.app) on Linux and Windows. Not affiliat
 Quit Fluxer from the tray first on Linux. The Windows installer closes it for you.
 
 **Windows:** download [SolderInstaller.exe](https://github.com/PolybiusPro/solder/releases/latest/download/SolderInstaller.exe)
-and double-click it. Run it again to update or remove Solder. It is not signed, so
+and double-click it. Run it again to remove Solder. It is not signed, so
 Windows may warn about it.
 
 **Linux**, with Fluxer from a deb, rpm or pacman package:
 
     curl -fsSL https://github.com/PolybiusPro/solder/releases/latest/download/install.sh | bash
 
-Run it again to update Solder. To remove it:
+To remove it:
 
     curl -fsSL https://github.com/PolybiusPro/solder/releases/latest/download/install.sh | bash -s -- uninstall
 
 Start Fluxer as usual. Turn plugins on and off under **Settings -> Solder**.
+
+Solder downloads new versions by itself. A button at the top of the channel then
+restarts Fluxer to use it, or it goes in the next time you quit Fluxer. On Linux an
+update sometimes asks for your password. Versions 1.0.0 and 1.1.0 cannot do this yet,
+so run the installer again to get past them.
 
 ## Plugins
 
@@ -27,6 +32,7 @@ is something to set, a config window.
 
 | Plugin | What it does | Starts |
 |---|---|---|
+| Updater | Downloads new versions of Solder and offers a restart | on |
 | CallTimer | Time spent in the current call | on |
 | ShowUsernames | Username beside a nickname on messages | on |
 | RelationshipNotifier | Says when a friend removes you, while Fluxer is open | on |
@@ -70,6 +76,8 @@ is something to set, a config window.
   service `solder-repatch` does that within seconds, or once Fluxer is closed if it
   was open. Without systemd, run the installer again after an update. On Windows,
   after running Fluxer's setup again you have to install Solder again too.
+- Solder asks GitHub for a new version when Fluxer starts and every 6 hours. Turn off
+  Updater to stop that. Settings -> Solder can still check when you ask it to.
 - The Flatpak and AppImage of Fluxer cannot be patched.
 - Solder adds `'unsafe-eval'` to Fluxer's Content Security Policy. That policy
   is a defence against injected script.
@@ -106,7 +114,7 @@ On Windows, where this needs no administrator rights:
 
 After changing Solder, `pnpm build` and restart Fluxer. No reinstall needed, except after
 a Fluxer update on Linux. `status` says whether Fluxer is patched and `uninstall` puts it
-back. Each takes a Fluxer folder as a last argument.
+back. Each takes a Fluxer folder as a last argument. Solder in a clone does not update itself.
 
     pnpm test
     pnpm typecheck
@@ -126,7 +134,9 @@ Windows copy `%LOCALAPPDATA%\fluxer_desktop`, point `SOLDER_SMOKE_COMMAND` at
 copy of Node, downloaded from nodejs.org on the first build, which is most of its size.
 
 To release, change `version` in `package.json` and push it to `main`. GitHub Actions
-tests, builds the installers and publishes them.
+tests, builds the installers and publishes them. Solder updates itself to it, except for
+the stub in `app.asar` and the systemd units: after changing those, say in the release
+notes that the installer has to be run again.
 
 ## License
 
