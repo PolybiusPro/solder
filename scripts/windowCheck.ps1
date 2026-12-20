@@ -6,6 +6,10 @@ param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Picture
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -Namespace Check -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool PostMessage(int window, int message, int w, int l);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int SendMessage(int window, int message, int w, string text);
+'@
 $Exe = (Resolve-Path $Exe).Path
 [void](New-Item -ItemType Directory -Force $Pictures)
 $Pictures = (Resolve-Path $Pictures).Path
@@ -36,7 +40,15 @@ function Find-Window {
     $root.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match '^Solder \d' } | Select-Object -First 1
 }
 function Get-Part($name) {
-    $script:window.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $automation::AutomationIdProperty, $name))
+    # By class and text, as UI Automation does not know the kind of a control everywhere.
+    $script:window.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | Where-Object {
+        $class, $text = $_.Current.ClassName, $_.Current.Name
+        switch ($name) {
+            'folder' { $class -match '\.EDIT\.' }
+            'status' { $class -match '\.STATIC\.' -and $text -ne 'Fluxer folder' }
+            default { $class -match '\.BUTTON\.' -and $text -eq $name }
+        }
+    } | Select-Object -First 1
 }
 function Get-Terminals {
     @($root.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -in 'ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS' }).Count
@@ -47,10 +59,10 @@ function Wait-Status($pattern) {
 }
 function Click($name) {
     [void](Wait-For "$name to be ready" 10 { (Get-Part $name).Current.IsEnabled })
-    (Get-Part $name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    [void][Check.Native]::PostMessage((Get-Part $name).Current.NativeWindowHandle, 0x00F5, 0, 0) # BM_CLICK
 }
 function Set-Folder($path) {
-    (Get-Part 'folder').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($path)
+    [void][Check.Native]::SendMessage((Get-Part 'folder').Current.NativeWindowHandle, 0x000C, 0, $path) # WM_SETTEXT
 }
 function Save-Picture($name) {
     $screen = [Windows.Forms.SystemInformation]::VirtualScreen
@@ -76,7 +88,7 @@ try {
     Save-Picture '1-found'
     Assert 'no terminal was opened' ((Get-Terminals) -eq $terminals)
     Assert 'the window can be seen' (-not $script:window.Current.IsOffscreen)
-    Assert 'the folder was found' ((Get-Part 'folder').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -like '*\fluxer_desktop\current')
+    Assert 'the folder was found' ((Get-Part 'folder').Current.Name -like '*\fluxer_desktop\current')
 
     Click 'install'
     Wait-Status '^Solder is installed\.'

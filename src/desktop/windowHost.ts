@@ -154,14 +154,15 @@ $listen.Add_Tick({
 })
 $listen.Start()
 
-# This PowerShell was started hidden, which Windows applies to the first window it shows.
-$first = New-Object Windows.Forms.Form
-$first.ShowInTaskbar = $false
-$first.Opacity = 0
-$first.Show()
-$first.Dispose()
-# To the front, as the program that was clicked on is another one.
-$form.Add_Shown({ $form.TopMost = $true; $form.Activate(); $form.TopMost = $false })
+$form.Add_Shown({
+    # This PowerShell was started hidden, which Windows applies to the first showing of a window.
+    $form.Visible = $false
+    $form.Visible = $true
+    # To the front, as the program that was clicked on is another one.
+    $form.TopMost = $true
+    $form.Activate()
+    $form.TopMost = $false
+})
 [Windows.Forms.Application]::Run($form)
 $pipe.Dispose()
 `;
