@@ -5,6 +5,7 @@ import type { Solder } from "../src/core/solder.ts";
 import { betterFolders } from "../src/plugins/betterFolders.ts";
 
 const HOME = '[data-flx="app.sidebar-nav.fluxer-button.fluxer-button.select"]';
+const SERVER = "[data-guild-list-focus-item][data-guild-id]";
 const BEHAVIOURS = ["closeAllFolders", "closeAllHomeButton", "closeOthers", "closeServerFolder", "forceOpen"];
 
 function fakeDom() {
@@ -35,7 +36,8 @@ function fakeDom() {
         doc,
         added,
         css: () => added[0].textContent as string,
-        click: (selector: string) => listeners.click?.({ target: { closest: (s: string) => (s === selector ? {} : null) } }),
+        click: (selector: string, id?: string) =>
+            listeners.click?.({ target: { closest: (s: string) => (s === selector ? { getAttribute: () => id } : null) } }),
         mount() {
             const children: any[] = [];
             layout = { append: node => void (children.push(node), (node.isConnected = true)) };
@@ -151,6 +153,53 @@ test("forceOpen with closeOthers also closes the rest, even on the first server 
 test("closeServerFolder: selecting a server in an open folder closes it", t => {
     const { store, visit } = running(t, { closeServerFolder: true, forceOpen: true }, [1]);
     visit("a");
+    assert.deepEqual(store.expandedFolderIds, []);
+});
+
+test("closeServerFolder: clicking the server you are in closes its folder too", t => {
+    const { store, dom, tick, visit } = running(t, { closeServerFolder: true, forceOpen: true });
+    visit("a");
+    store.expandedFolderIds = [1, 2];
+    tick();
+    dom.click(SERVER, "a");
+    assert.deepEqual(store.expandedFolderIds, [2]);
+    tick();
+    assert.deepEqual(store.expandedFolderIds, [2], "and it stays closed");
+    dom.click(SERVER, "a");
+    assert.deepEqual(store.expandedFolderIds, [2], "a closed one is not opened");
+});
+
+test("closeServerFolder: clicking another server closes its folder once, not twice", t => {
+    const { store, selected, dom, tick, visit } = running(t, { closeServerFolder: true });
+    visit("a");
+    store.expandedFolderIds = [2];
+    tick();
+    // Fluxer selects the server after the click, and a double click comes before the next look.
+    dom.click(SERVER, "c");
+    selected.selectedGuildId = "c";
+    dom.click(SERVER, "c");
+    tick();
+    assert.deepEqual(store.expandedFolderIds, []);
+});
+
+test("without closeServerFolder clicking the server you are in leaves its folder open", t => {
+    const { store, dom, tick, visit } = running(t, { forceOpen: true });
+    visit("a");
+    tick();
+    dom.click(SERVER, "a");
+    assert.deepEqual(store.expandedFolderIds, [1]);
+});
+
+test("closeAllFolders: clicking the loose server you are in closes every folder too", t => {
+    const { store, options, dom, tick, visit } = running(t, { closeAllFolders: true });
+    visit("d");
+    store.expandedFolderIds = [1, 2];
+    tick();
+    options.closeAllFolders = false;
+    dom.click(SERVER, "d");
+    assert.deepEqual(store.expandedFolderIds, [1, 2]);
+    options.closeAllFolders = true;
+    dom.click(SERVER, "d");
     assert.deepEqual(store.expandedFolderIds, []);
 });
 

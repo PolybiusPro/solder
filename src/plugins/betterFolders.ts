@@ -8,6 +8,8 @@ import { folderSidebar } from "./folderSidebar.ts";
 
 const GUILD = "fluxer_app/src/features/guild/state";
 const HOME = '[data-flx="app.sidebar-nav.fluxer-button.fluxer-button.select"]';
+/** A server's icon in the list, in or outside a folder. */
+const SERVER = "[data-guild-list-focus-item][data-guild-id]";
 
 interface Item {
     type: string;
@@ -28,10 +30,26 @@ export function betterFolders(getSolder: () => Solder, getDocument: Doc = page):
         for (const id of [...store.expandedFolderIds]) if (id !== keep) store.toggleExpanded(id);
     }
 
-    const home = listeners(getDocument, {
+    const list = (): Item[] => getSolder().find(`${GUILD}/GuildList.ts`, "default")?.getOrganizedGuildList() ?? [];
+
+    function chosen(store: any, items: Item[], id: string | null, forceOpen: boolean) {
+        const found = items.find(item => item.type === "folder" && item.guilds!.some(g => g.id === id));
+        if (!found) {
+            if (wants("closeAllFolders")) closeAllBut(store);
+            return;
+        }
+        const folder = found.folder!.id ?? -1;
+        if (store.isExpanded(folder) ? wants("closeServerFolder") : forceOpen) store.toggleExpanded(folder);
+    }
+
+    const clicks = listeners(getDocument, {
         click(event) {
             const store = folders();
-            if (store && wants("closeAllHomeButton") && event.target?.closest?.(HOME)) closeAllBut(store);
+            if (!store) return;
+            if (wants("closeAllHomeButton") && event.target?.closest?.(HOME)) closeAllBut(store);
+            // Choosing the server you are in changes nothing for tick() to see. It handles any other.
+            const server = event.target?.closest?.(SERVER)?.getAttribute("data-guild-id");
+            if (server && server === guild) chosen(store, list(), server, false);
         },
     });
 
@@ -40,21 +58,14 @@ export function betterFolders(getSolder: () => Solder, getDocument: Doc = page):
         const solder = getSolder();
         const store = folders();
         const selected = solder.find("fluxer_app/src/features/navigation/state/SelectedGuild.ts", "default");
-        const items: Item[] = solder.find(`${GUILD}/GuildList.ts`, "default")?.getOrganizedGuildList() ?? [];
+        const items = list();
         if (!store || !selected || !items.length) return;
 
         const before: number[] = open ?? [...store.expandedFolderIds];
         const current: string | null = selected.selectedGuildId;
         if (current !== guild) {
             guild = current;
-            const found = items.find(item => item.type === "folder" && item.guilds!.some(g => g.id === current));
-            if (!found) {
-                if (wants("closeAllFolders")) closeAllBut(store);
-            } else {
-                const folder = found.folder!.id ?? -1;
-                const wasExpanded = store.isExpanded(folder);
-                if (wants(wasExpanded ? "closeServerFolder" : "forceOpen")) store.toggleExpanded(folder);
-            }
+            chosen(store, items, current, wants("forceOpen"));
         }
         if (wants("closeOthers")) {
             const added = (store.expandedFolderIds as number[]).filter(id => !before.includes(id));
@@ -88,12 +99,12 @@ export function betterFolders(getSolder: () => Solder, getDocument: Doc = page):
         optionsChanged: sidebar.optionsChanged,
         start() {
             sidebar.start();
-            home.start();
+            clicks.start();
             poll = setInterval(tick, 100);
         },
         stop() {
             clearInterval(poll);
-            home.stop();
+            clicks.stop();
             sidebar.stop();
             guild = null;
             open = undefined;
