@@ -10,7 +10,8 @@ const PRESENCE = "fluxer_app/src/features/presence/state/LocalPresence.ts";
 const CHECK_MS = 15_000;
 // The server keeps a status while any of your devices is online, so one left by a crash must run out.
 const LEASE_MS = 15 * 60_000;
-const RENEW_MS = 5 * 60_000;
+// Sent again this often while the game runs, as others may lose a status that you still see.
+const RENEW_MS = 60_000;
 const NAME = "GameActivity";
 
 interface Page {
@@ -41,7 +42,7 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
     const option = (key: string) => String(getSolder().option(NAME, key));
 
     function show(next: string | null) {
-        if (next === text && (next === null || expires - page!.now() > RENEW_MS)) return;
+        if (next === text && (next === null || expires - page!.now() > LEASE_MS - RENEW_MS)) return;
         text = next;
         expires = page!.now() + LEASE_MS;
         store(getSolder, PRESENCE)?.updatePresence();
@@ -55,11 +56,12 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
     const wanted = () => getSolder().option(NAME, "show") === true;
 
     async function check() {
-        // No answer means no game: better than claiming one that may have closed.
-        const games = wanted() ? await page!.ask(option("rules")).catch(() => []) : [];
+        const games = wanted() ? await page!.ask(option("rules")).catch(() => undefined) : [];
         if (!poll) return;
+        // A failed check does not mean that the game closed. If they keep failing, the status runs out.
+        if (!games && wanted()) return;
         const ignored = option("ignore").split(",").map(name => name.trim().toLowerCase());
-        const game = wanted() ? games.find(name => !ignored.includes(name.toLowerCase())) : undefined;
+        const game = wanted() ? games?.find(name => !ignored.includes(name.toLowerCase())) : undefined;
         show(game === undefined ? null : option("text").replaceAll("{game}", () => game));
     }
 

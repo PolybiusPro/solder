@@ -206,13 +206,17 @@ test("only Solder's own address is answered, with the rules passed on", async ()
 });
 
 function activity(set: Record<string, unknown> = {}) {
-    const state = { games: [] as string[], updates: 0, now: 1_000_000, asked: "" };
+    const state = { games: [] as string[], updates: 0, now: 1_000_000, asked: "", fails: false };
     let solder!: Solder;
     const scope: { SolderGame?: () => any } = {};
     const plugin = gameActivity(() => solder, {
         scope,
         now: () => state.now,
-        ask: async rules => ((state.asked = rules), state.games),
+        ask: async rules => {
+            state.asked = rules;
+            if (state.fails) throw new Error("no answer");
+            return state.games;
+        },
     });
     solder = {
         find: () => ({ updatePresence: () => void state.updates++ }),
@@ -221,7 +225,7 @@ function activity(set: Record<string, unknown> = {}) {
     return { plugin, state, scope };
 }
 
-test("GameActivity shows a game, renews it before it expires, and clears it after", async t => {
+test("GameActivity shows a game, sends it again each minute, and clears it after", async t => {
     const { plugin, state, scope } = activity();
     t.after(() => plugin.stop!());
     state.games = ["Factorio"];
@@ -232,11 +236,11 @@ test("GameActivity shows a game, renews it before it expires, and clears it afte
     assert.equal(Date.parse(first.expiresAt), state.now + 15 * 60_000);
     assert.equal(state.updates, 1);
 
-    state.now += 60_000;
+    state.now += 45_000;
     await plugin.check();
-    assert.equal(state.updates, 1, "an unchanged game is not sent again");
+    assert.equal(state.updates, 1, "not sent again at every check");
 
-    state.now += 10 * 60_000;
+    state.now += 15_000;
     await plugin.check();
     assert.equal(Date.parse(scope.SolderGame!().expiresAt), state.now + 15 * 60_000);
     assert.equal(state.updates, 2);
@@ -245,6 +249,22 @@ test("GameActivity shows a game, renews it before it expires, and clears it afte
     await plugin.check();
     assert.equal(scope.SolderGame!(), null);
     assert.equal(state.updates, 3);
+});
+
+test("GameActivity keeps the game when a check fails, unless it was switched off", async t => {
+    const set: Record<string, unknown> = {};
+    const { plugin, state, scope } = activity(set);
+    t.after(() => plugin.stop!());
+    state.games = ["Factorio"];
+    plugin.start!();
+    await plugin.check();
+    state.fails = true;
+    await plugin.check();
+    assert.equal(scope.SolderGame!().text, "Playing Factorio");
+    const late = plugin.check();
+    set.show = false;
+    await late;
+    assert.equal(scope.SolderGame!(), null);
 });
 
 test("GameActivity skips ignored games and uses your wording", async t => {

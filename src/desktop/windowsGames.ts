@@ -132,7 +132,8 @@ export function createWindowsFinder(
     }
 
     return async rules => {
-        const list = await ask("tasklist", ["/fo", "csv", "/nh"]).catch(() => "");
+        // Fails if this does, as no list is not the same as no games.
+        const list = await ask("tasklist", ["/fo", "csv", "/nh"]);
         const running = [...list.matchAll(/^"([^"]+)","(\d+)"/gm)].map(([, name, pid]) => ({ name: name.toLowerCase(), pid: Number(pid) }));
 
         // Looking closer takes longer, so only for programs with a new name. Browsers start processes all the time.
