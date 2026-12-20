@@ -9,7 +9,11 @@ declare module "electron" {
         getAppPath(): string;
         commandLine: { appendSwitch(name: string): void };
         on(event: "session-created", listener: (session: Session) => void): void;
+        on(event: "quit", listener: () => void): void;
         whenReady(): Promise<void>;
+    };
+    export const net: {
+        fetch(url: string, init?: RequestInit): Promise<Response>;
     };
     export const protocol: {
         handle(scheme: string, handler: (request: Request) => Response | Promise<Response>): void;

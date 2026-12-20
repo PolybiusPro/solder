@@ -3,6 +3,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 
 import { build } from "esbuild";
 
+const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const shared = { bundle: true, logLevel: "info", legalComments: "inline" };
 
 await build({
@@ -16,7 +17,9 @@ await build({
 
 const node = { ...shared, format: "esm", platform: "node", target: "node24" };
 
-await build({ ...node, entryPoints: ["src/desktop/main.ts"], outfile: "dist/main.mjs", external: ["electron"] });
+// Not in solder.mjs, where every release would then look like a new patcher for root.
+const define = { SOLDER_VERSION: JSON.stringify(version) };
+await build({ ...node, entryPoints: ["src/desktop/main.ts"], outfile: "dist/main.mjs", external: ["electron"], define });
 
 await build({
     ...node,
