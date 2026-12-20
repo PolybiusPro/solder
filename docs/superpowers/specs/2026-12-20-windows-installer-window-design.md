@@ -1,6 +1,6 @@
 # A window for the Windows installer - design
 
-Status: approved, to be built.
+Status: built, and tried on Windows 11. Not yet tried on GitHub's Windows or a scaled display.
 
 ## Intent
 
@@ -79,11 +79,6 @@ usual file window, looking for `Fluxer.exe`. A folder can also be typed or paste
   output can then only be read when redirected.
 - If PowerShell is blocked, a terminal opens after all, only to say so. Solder cannot
   be installed there in any case.
-
-## To be proven first
-
-- That the hidden PowerShell shows a window and no terminal when started from the exe.
-- That the text is sharp on a scaled display, which PowerShell does not do by itself.
 
 ## Testing
 

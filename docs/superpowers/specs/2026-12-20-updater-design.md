@@ -1,6 +1,6 @@
 # Solder updater - design
 
-Status: built. Not yet tried: the password box, and Windows.
+Status: built, and tried on Linux and Windows 11. Not yet tried: the password box.
 
 ## Intent
 
