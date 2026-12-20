@@ -1,6 +1,6 @@
 # Solder updater - design
 
-Status: approach picked, to be built.
+Status: built. Not yet tried: the password box, and Windows.
 
 ## Intent
 
@@ -79,6 +79,9 @@ and prereleases, and compares the tag with its own version, built in from
   `preload.cjs` again on every reload and would mix two versions. If Fluxer is
   killed, they wait for the next time it quits. Fluxer's own restart skips Electron's
   `before-quit` and `will-quit`, so this hangs off `quit`.
+- Opening Fluxer while it runs starts a second one that quits at once. That one leaves
+  the update alone.
+- The checksums are kept with the waiting files and checked again before they are used.
 - Running an installer throws away an update that is waiting, which may be older.
 - A clone, where Solder runs from `dist/`, never updates itself.
 

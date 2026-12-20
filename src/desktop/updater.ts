@@ -2,11 +2,11 @@
 // Finds new releases of Solder and keeps them ready for when Fluxer quits (see files.ts). Root's
 // copy of the patcher on Linux (see service.ts) is the one part that takes a password.
 
-import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type Files, stage, waiting, WAITING } from "./files.ts";
+import { digest, type Files, stage, swap, waiting, WAITING } from "./files.ts";
 
 const LATEST = "https://api.github.com/repos/PolybiusPro/solder/releases/latest";
 const PATCHER = "solder.mjs";
@@ -80,7 +80,8 @@ export function createUpdater(machine: UpdaterMachine, source = LATEST) {
 
     /** The patcher that root's copy should be the same as. */
     function wanted(): string | undefined {
-        return [join(home, WAITING, PATCHER), join(home, PATCHER)].find(path => read(path));
+        const next = waiting(home) === undefined ? [] : [join(home, WAITING, PATCHER)];
+        return [...next, join(home, PATCHER)].find(path => read(path));
     }
 
     /** The two paths, if root's copy is out of date. */
@@ -108,7 +109,7 @@ export function createUpdater(machine: UpdaterMachine, source = LATEST) {
             const asset = assets.find(asset => asset.name === name);
             if (!asset) throw new Error(`the release has no ${name}`);
             const data = Buffer.from(await (await get(asset.browser_download_url)).arrayBuffer());
-            if (asset.digest !== `sha256:${createHash("sha256").update(data).digest("hex")}`) {
+            if (asset.digest !== digest(data)) {
                 throw new Error(`${name} does not match its checksum`);
             }
             return [name, data.toString()];
@@ -142,6 +143,35 @@ export function createUpdater(machine: UpdaterMachine, source = LATEST) {
             return code === 0 ? "done" : code === DISMISSED ? "dismissed" : "unavailable";
         }),
     };
+}
+
+/** Resolves to pkexec's exit code. */
+export function copyAsRoot(from: string, to: string, pkexec = "pkexec"): Promise<number> {
+    return new Promise((done, fail) => {
+        // Without a desktop to show its window it would ask in a terminal, which nobody may be looking at.
+        const child = execFile(pkexec, ["--disable-internal-agent", "install", "-m", "644", from, to]);
+        child.once("error", fail);
+        child.once("close", code => done(code ?? 1));
+    });
+}
+
+interface Quitting {
+    on(event: string, listener: () => void): unknown;
+}
+
+export function swapOnQuit(home: string, app: Quitting & { hasSingleInstanceLock(): boolean }, process: Quitting): void {
+    const finish = () => {
+        // Opening Fluxer again starts a second one, which quits at once. The first still uses the files.
+        if (!app.hasSingleInstanceLock()) return;
+        try {
+            swap(home);
+        } catch (error) {
+            console.error("[Solder] not updated, will try again on the next quit:", error);
+        }
+    };
+    // Fluxer's own restart skips will-quit, and its forced shutdown skips quit as well.
+    app.on("quit", finish);
+    process.on("exit", finish);
 }
 
 /** Answers Solder's own addresses on Fluxer's scheme and leaves the rest to Fluxer. */

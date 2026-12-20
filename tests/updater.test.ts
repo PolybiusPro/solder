@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { type Files, stage, swap, waiting, writeFiles } from "../src/desktop/files.ts";
-import { createUpdater, newer, serveUpdates, type UpdaterMachine } from "../src/desktop/updater.ts";
+import { copyAsRoot, createUpdater, newer, serveUpdates, swapOnQuit, type UpdaterMachine } from "../src/desktop/updater.ts";
 
 const SOURCE = "https://releases.test/latest";
 const NEW: Files = { "main.mjs": "new main", "preload.cjs": "new preload", "solder.mjs": "new patcher" };
@@ -217,4 +218,41 @@ test("the page is answered at /solder/update, and only a POST does anything", as
     assert.equal((await (await ask("/solder/update/check", "POST")).json()).ready, "1.2.0");
     assert.deepEqual(await (await ask("/solder/update/patcher", "POST")).json(), { result: "done" });
     assert.equal(copies.length, 1);
+});
+
+test("the update goes in as Fluxer quits, however it does, but not when a second Fluxer gives way to the first", () => {
+    for (const [first, event, expected] of [
+        [true, "quit", undefined],
+        [true, "exit", undefined],
+        [false, "quit", "1.2.0"],
+        [false, "exit", "1.2.0"],
+    ] as const) {
+        const { home } = setup();
+        stage(home, "1.2.0", NEW);
+        const app = Object.assign(new EventEmitter(), { hasSingleInstanceLock: () => first });
+        const process = new EventEmitter();
+        swapOnQuit(home, app, process);
+        (event === "quit" ? app : process).emit(event);
+        assert.equal(waiting(home), expected, `${event} of the ${first ? "first" : "second"}`);
+    }
+});
+
+test("root's copy is made by pkexec, which must never ask in a terminal", { skip: process.platform === "win32" }, async () => {
+    const folder = mkdtempSync(join(tmpdir(), "solder-pkexec-"));
+    const fake = join(folder, "pkexec");
+    writeFileSync(fake, `#!/bin/sh\necho "$@" > ${folder}/args\nexit 126\n`);
+    chmodSync(fake, 0o755);
+    assert.equal(await copyAsRoot("/a/solder.mjs", "/b/solder.mjs", fake), 126);
+    assert.equal(readFileSync(join(folder, "args"), "utf8").trim(), "--disable-internal-agent install -m 644 /a/solder.mjs /b/solder.mjs");
+    await assert.rejects(copyAsRoot("/a", "/b", join(folder, "missing")));
+});
+
+test("a damaged waiting patcher is never copied as root", async () => {
+    const { updater, home, copies } = setup({ patcher: "old" });
+    writeFiles(home, { "solder.mjs": "old" });
+    stage(home, "1.2.0", NEW);
+    writeFileSync(join(home, "update", "solder.mjs"), "");
+    assert.equal(updater.state().patcher, false);
+    await updater.updatePatcher();
+    assert.deepEqual(copies, []);
 });

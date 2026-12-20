@@ -10,6 +10,7 @@ declare module "electron" {
         commandLine: { appendSwitch(name: string): void };
         on(event: "session-created", listener: (session: Session) => void): void;
         on(event: "quit", listener: () => void): void;
+        hasSingleInstanceLock(): boolean;
         whenReady(): Promise<void>;
     };
     export const net: {

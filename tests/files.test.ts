@@ -62,3 +62,24 @@ test("installing and removing throw a waiting update away", () => {
     removeFiles(dir, NEW);
     assert.equal(existsSync(dir), false);
 });
+
+test("an update that cannot be written leaves the one that waits", () => {
+    const dir = home();
+    stage(dir, "1.2.0", OLD);
+    assert.throws(() => stage(dir, "1.3.0", { "no such folder/main.mjs": "x" }));
+    assert.equal(waiting(dir), "1.2.0");
+});
+
+test("a waiting update that was damaged, as by a power cut, is not used", () => {
+    for (const name of ["main.mjs", "solder.mjs", "version"]) {
+        const dir = home();
+        writeFiles(dir, OLD);
+        stage(dir, "1.2.0", NEW);
+        writeFileSync(join(dir, "update", name), "");
+        assert.equal(waiting(dir), undefined, name);
+        swap(dir);
+        for (const [file, text] of Object.entries(OLD)) assert.equal(readFileSync(join(dir, file), "utf8"), text);
+        stage(dir, "1.2.0", NEW);
+        assert.equal(waiting(dir), "1.2.0", "and can be downloaded again");
+    }
+});
