@@ -57,6 +57,7 @@ is something to set, a config window.
 | VoiceNarrator | Reads out joins and leaves; needs `speech-dispatcher` on Linux | off |
 | MuteNewServers | Quietens a server when you join it | off |
 | GameActivity | The game you are playing as your custom status | off |
+| GameActivityToggle | A button beside mute and deafen to show or hide that game | off |
 | AnimatedRoleIcons | Animated images and emoji as role icons, on self-hosted servers changed to accept them | off |
 | Demo | Writes "soldered" in the title bar | off |
 
@@ -72,8 +73,11 @@ is something to set, a config window.
 - The Flatpak and AppImage of Fluxer cannot be patched.
 - Solder adds `'unsafe-eval'` to Fluxer's Content Security Policy. That policy
   is a defence against injected script.
-- GameActivity finds Steam games, also under Proton, and Minecraft. Name any
-  others in its settings. Everyone who can see your custom status sees the game,
+- GameActivity finds Steam games, also under Proton, Minecraft, and games from Heroic
+  and itch. On Windows also those from Epic, GOG, Battle.net, Riot, Ubisoft, EA,
+  Rockstar and Xbox, and any other that the Game Bar recognises. On Linux also those
+  from Lutris, those added to Steam by hand, and those in the desktop's menu. Name
+  any it misses in its settings. Everyone who can see your custom status sees the game,
   and the game list never leaves your machine. After a crash the status can linger
   for up to 15 minutes if you are also signed in elsewhere.
 - With IdleFix a film or a video call counts as activity, as it does for the screen

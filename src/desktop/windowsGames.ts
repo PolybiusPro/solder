@@ -1,24 +1,72 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Finds running games on Windows, from Steam's registry key and the list of programs.
+// Finds running games on Windows, from the list of programs, what launchers have installed, and
+// the games that Windows itself has recognised.
 
 import { execFile } from "node:child_process";
+import { join, win32 } from "node:path";
 import { promisify } from "node:util";
 
 import { type Game, MINECRAFT, type Rules, steamApps } from "./games.ts";
+import { epicGames, heroicGames, itchGame, LAUNCHER } from "./launchers.ts";
 import { POWERSHELL } from "./windows.ts";
 
 type Run = (program: string, args: string[]) => Promise<string>;
 
+interface Survey {
+    /** Windows gives no path for programs run as administrator and for some anti-cheats. */
+    running: { id: number; path: string | null; line: string | null }[];
+    installed: { name: string | null; folder: string; remove: string | null; maker: string | null }[];
+    /** Games that the Game Bar has seen, from any source. */
+    seen: { path: string; title: string | null }[];
+}
+
 const STEAM_KEY = "HKCU\\Software\\Valve\\Steam";
 const BEDROCK = "minecraft.windows.exe";
+const JAVA = /^javaw?\.exe$/;
+/** How the launchers that list their games among Windows' installed apps remove them. */
+const REMOVER = /Battle\.net|RiotClientServices|uplay:|EAInstaller|Rockstar Games\\Launcher/i;
+/** Programs beside a game which can run without it. */
+const SIDE = /crash|unins|setup|update|launcher|helper|redist|service/i;
+/** Product names and folders that say how a game was made, not what it is. */
+const VAGUE_TITLE = /^(unreal engine|bootstrappackagedgame|unity( player)?|godot engine|electron|nw\.?js|game|.*microsoft.*windows.*)?$/i;
+const VAGUE_FOLDER = /^(bin|binaries|win(32|64|gdk)|x(64|86)|game|content|release|retail|shipping|build|client|app|system)$/i;
+
+// Single quotes only: double ones are lost on the way to PowerShell.
+const SURVEY = `
+$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+$uninstall = 'Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
+@{
+    running = @(Get-CimInstance Win32_Process | ForEach-Object { @{ id = $_.ProcessId; path = $_.ExecutablePath; line = $(if ($_.Name -like 'java*') { $_.CommandLine }) } })
+    installed = @(Get-ItemProperty ('HKLM:\\SOFTWARE\\' + $uninstall), ('HKLM:\\SOFTWARE\\WOW6432Node\\' + $uninstall), ('HKCU:\\SOFTWARE\\' + $uninstall) | Where-Object InstallLocation | ForEach-Object { @{ name = $_.DisplayName; folder = $_.InstallLocation; remove = $_.UninstallString; maker = $_.Publisher } })
+    seen = @(Get-ItemProperty 'HKCU:\\System\\GameConfigStore\\Children\\*' | Where-Object MatchedExeFullPath | ForEach-Object { @{ path = $_.MatchedExeFullPath; title = (Get-Item -LiteralPath $_.MatchedExeFullPath).VersionInfo.ProductName } })
+} | ConvertTo-Json -Depth 4 -Compress`;
 
 const run: Run = async (program, args) => (await promisify(execFile)(program, args, { windowsHide: true, maxBuffer: 1 << 24 })).stdout;
 
-export function createWindowsFinder(ask: Run = run, now: () => number = Date.now): (rules: Rules) => Promise<Game[]> {
-    /** Whether each Java process is Minecraft. Reading a command line is slow, so once per process. */
-    let java = new Map<string, boolean>();
+/** For comparing: some launchers write forward slashes, quotes or a last backslash. */
+const plain = (path: string) => path.replaceAll("/", "\\").replace(/^"|"$/g, "").replace(/\\+$/, "").toLowerCase();
+
+function titleOf(path: string, product: string | null): string {
+    const title = (product ?? "").replace(/[\u2122\u00ae\u00a9]/g, "").trim();
+    if (!VAGUE_TITLE.test(title)) return title;
+    const folder = path.split("\\").slice(1, -1).reverse().find(name => !VAGUE_FOLDER.test(name));
+    return folder ?? win32.basename(path, ".exe");
+}
+
+export function createWindowsFinder(
+    ask: Run = run,
+    now: () => number = Date.now,
+    places = { programData: process.env.ProgramData ?? "C:\\ProgramData", appData: process.env.APPDATA ?? "" },
+): (rules: Rules) => Promise<Game[]> {
+    /** Path and, for Java, command line of every running program, by name and process id. */
+    let programs = new Map<string, { path: string; line: string }>();
+    let folders: { name: string; folder: string }[] = [];
+    let seenByWindows: { name: string; path: string }[] = [];
+    /** Windows may take a moment to recognise a game, so what is new is looked at twice. */
+    let again = false;
     /** When each running game was first seen. */
-    let seen = new Map<string, number>();
+    let since = new Map<string, number>();
 
     async function steamGame(): Promise<string | undefined> {
         const key = await ask("reg", ["query", STEAM_KEY]).catch(() => "");
@@ -28,35 +76,69 @@ export function createWindowsFinder(ask: Run = run, now: () => number = Date.now
         return [...(await steamApps([folder])).values()].flat().find(app => app.id === String(id))?.name;
     }
 
-    async function isMinecraft(pid: string): Promise<boolean> {
-        const query = `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`;
-        return MINECRAFT.test(await ask(POWERSHELL, ["-NoProfile", "-Command", query]).catch(() => ""));
+    async function look(): Promise<Map<number, { path: string; line: string }>> {
+        const text = await ask(POWERSHELL, ["-NoProfile", "-Command", SURVEY]).catch(() => "");
+        let survey: Survey;
+        try {
+            survey = JSON.parse(text);
+        } catch {
+            return new Map();
+        }
+        const listed = survey.installed.filter(({ name, remove, maker }) => name && (REMOVER.test(remove ?? "") || /^GOG/i.test(maker ?? "")));
+        const epic = await epicGames(join(places.programData, "Epic", "EpicGamesLauncher", "Data", "Manifests"));
+        const heroic = await heroicGames(join(places.appData, "heroic"));
+        folders = [...listed, ...epic, ...heroic]
+            .flatMap(({ name, folder }) => (name && folder && !LAUNCHER.test(name) ? [{ name, folder: `${plain(folder)}\\` }] : []))
+            // Not a whole drive, and the innermost folder first.
+            .filter(({ folder }) => folder.length > 3)
+            .sort((a, b) => b.folder.length - a.folder.length);
+        seenByWindows = survey.seen.map(({ path, title }) => ({ path: plain(path), name: titleOf(path, title) }));
+        return new Map(survey.running.map(({ id, path, line }) => [id, { path: path ?? "", line: line ?? "" }]));
+    }
+
+    async function identify(name: string, { path, line }: { path: string; line: string }): Promise<string | undefined> {
+        if (name === BEDROCK || (JAVA.test(name) && MINECRAFT.test(line))) return "Minecraft";
+        const at = plain(path);
+        // Java runs anything, and Steam says itself what it is running.
+        if (JAVA.test(name) || at.includes("\\steamapps\\common\\")) return;
+        if (path && !SIDE.test(name)) {
+            const game =
+                folders.find(({ folder }) => at.startsWith(folder))?.name ??
+                /^\w:\\XboxGames\\([^\\]+)\\Content\\/i.exec(path)?.[1] ??
+                (await itchGame(path));
+            if (game) return game;
+        }
+        return seenByWindows.find(game => (path ? game.path === at : win32.basename(game.path) === name && !game.path.includes("\\steamapps\\common\\")))?.name;
     }
 
     return async rules => {
         const list = await ask("tasklist", ["/fo", "csv", "/nh"]).catch(() => "");
-        const programs = [...list.matchAll(/^"([^"]+)","(\d+)"/gm)].map(([, name, pid]) => ({ name: name.toLowerCase(), pid }));
+        const running = [...list.matchAll(/^"([^"]+)","(\d+)"/gm)].map(([, name, pid]) => ({ name: name.toLowerCase(), pid: Number(pid) }));
+
+        // Looking closer takes longer, so only for programs with a new name. Browsers start processes all the time.
+        const byName = new Map([...programs].map(([key, program]) => [key.slice(key.indexOf(" ") + 1), program]));
+        const known = ({ name, pid }: (typeof running)[number]) => programs.get(`${pid} ${name}`) ?? (JAVA.test(name) ? undefined : byName.get(name));
+        const fresh = running.some(program => !known(program));
+        const closer = fresh || again ? await look() : undefined;
+        again = fresh;
+        programs = new Map(
+            running.map(program => [`${program.pid} ${program.name}`, closer?.get(program.pid) ?? known(program) ?? { path: "", line: "" }]),
+        );
 
         const names = new Set<string>();
-        const checked = new Map<string, boolean>();
-        for (const { name, pid } of programs) {
-            const ruled = rules.get(name);
-            if (ruled) names.add(ruled);
-            else if (name === BEDROCK) names.add("Minecraft");
-            else if (name === "javaw.exe" || name === "java.exe") {
-                checked.set(pid, java.get(pid) ?? (await isMinecraft(pid)));
-                if (checked.get(pid)) names.add("Minecraft");
-            }
+        for (const [key, program] of programs) {
+            const name = key.slice(key.indexOf(" ") + 1);
+            const game = rules.get(name) ?? (await identify(name, program));
+            if (game) names.add(game);
         }
-        java = checked;
         // Steam leaves the id behind if it crashes.
-        if (programs.some(({ name }) => name === "steam.exe")) {
+        if (running.some(({ name }) => name === "steam.exe")) {
             const name = await steamGame();
             if (name) names.add(name);
         }
 
         const time = now();
-        seen = new Map([...names].map(name => [name, seen.get(name) ?? time]));
-        return [...seen].map(([name, started]) => ({ name, started })).sort((a, b) => b.started - a.started);
+        since = new Map([...names].map(name => [name, since.get(name) ?? time]));
+        return [...since].map(([name, started]) => ({ name, started })).sort((a, b) => b.started - a.started);
     };
 }

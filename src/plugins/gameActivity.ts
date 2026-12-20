@@ -10,6 +10,23 @@ const CHECK_MS = 15_000;
 // The server keeps a status while any of your devices is online, so one left by a crash must run out.
 const LEASE_MS = 15 * 60_000;
 const RENEW_MS = 5 * 60_000;
+const NAME = "GameActivity";
+
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach(watcher => watcher());
+
+/** Told whenever isSharing may have changed. Returns how to stop. */
+export function watchSharing(watcher: () => void): () => void {
+    watchers.add(watcher);
+    return () => void watchers.delete(watcher);
+}
+
+export const isSharing = (getSolder: Get): boolean => getSolder().isEnabled(NAME) && getSolder().option(NAME, "show") === true;
+
+export function setSharing(getSolder: Get, on: boolean) {
+    getSolder().setOption(NAME, "show", on);
+    if (on) getSolder().setEnabled(NAME, true);
+}
 
 interface Page {
     scope: { SolderGame?: () => object | null };
@@ -34,7 +51,7 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
     let text: string | null = null;
     let expires = 0;
 
-    const option = (key: string) => String(getSolder().option("GameActivity", key));
+    const option = (key: string) => String(getSolder().option(NAME, key));
 
     function show(next: string | null) {
         if (next === text && (next === null || expires - page!.now() > RENEW_MS)) return;
@@ -48,26 +65,29 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
             ? null
             : { text, expiresAt: new Date(expires).toISOString(), emojiId: null, emojiName: "\u{1F3AE}", emojiAnimated: null };
 
+    const wanted = () => getSolder().option(NAME, "show") === true;
+
     async function check() {
         // No answer means no game: better than claiming one that may have closed.
-        const games = await page!.ask(option("rules")).catch(() => []);
+        const games = wanted() ? await page!.ask(option("rules")).catch(() => []) : [];
         if (!poll) return;
         const ignored = option("ignore").split(",").map(name => name.trim().toLowerCase());
-        const game = games.find(name => !ignored.includes(name.toLowerCase()));
+        const game = wanted() ? games.find(name => !ignored.includes(name.toLowerCase())) : undefined;
         show(game === undefined ? null : option("text").replaceAll("{game}", () => game));
     }
 
     const leave = () => show(null);
 
     return {
-        name: "GameActivity",
+        name: NAME,
         description: "Shows the game you are playing as your custom status. Yours comes back when you stop.",
         options: {
+            show: { type: "boolean", label: "Show what you are playing", default: true },
             text: { type: "text", label: "Status, where {game} is the name", default: "Playing {game}" },
             ignore: { type: "text", label: "Games to leave out, separated by commas", default: "Wallpaper Engine" },
             rules: {
                 type: "text",
-                label: "Games outside Steam, one per line: program => name",
+                label: "Games it misses, one per line: program => name",
                 default: "",
                 multiline: true,
                 placeholder: "quake.exe => Quake",
@@ -87,6 +107,7 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
             poll = setInterval(() => void check(), CHECK_MS);
             if (typeof window !== "undefined") window.addEventListener("pagehide", leave);
             void check();
+            changed();
         },
         stop() {
             clearInterval(poll);
@@ -94,7 +115,11 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
             if (typeof window !== "undefined") window.removeEventListener("pagehide", leave);
             show(null);
             delete page?.scope.SolderGame;
+            changed();
         },
-        optionsChanged: () => void check(),
+        optionsChanged() {
+            void check();
+            changed();
+        },
     };
 }

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { gzipSync } from "node:zlib";
 
 import { patchSource } from "../src/core/patcher.ts";
 import type { Solder } from "../src/core/solder.ts";
@@ -14,13 +15,14 @@ interface FakeProcess {
     args?: string[];
     env?: string[];
     started?: number;
+    cgroup?: string;
 }
 
 /** A home folder with one Steam library, and a /proc holding the given processes. */
-function machine(t: TestContext, processes: FakeProcess[]) {
+function machine(t: TestContext, processes: FakeProcess[], files: Record<string, string | Buffer> = {}) {
     const root = mkdtempSync(join(tmpdir(), "solder-games-"));
     t.after(() => rmSync(root, { recursive: true }));
-    const write = (path: string, text: string) => {
+    const write = (path: string, text: string | Buffer) => {
         mkdirSync(dirname(join(root, path)), { recursive: true });
         writeFileSync(join(root, path), text);
     };
@@ -32,17 +34,19 @@ function machine(t: TestContext, processes: FakeProcess[]) {
     manifest(2, "Shared Two", "Shared");
     manifest(3, "Proton 9.0", "Proton 9.0");
     mkdirSync(join(root, "proc/self"), { recursive: true });
-    processes.forEach(({ exe, args = [exe], env = [], started = 100 }, index) => {
+    processes.forEach(({ exe, args = [exe], env = [], started = 100, cgroup = "" }, index) => {
         const pid = 1000 + index;
         write(`proc/${pid}/cmdline`, `${args.join("\0")}\0`);
+        write(`proc/${pid}/cgroup`, cgroup);
         write(`proc/${pid}/environ`, `${env.join("\0")}\0`);
         write(`proc/${pid}/stat`, `${pid} (a ) name) S ${Array(18).fill(0).join(" ")} ${started} 0 0`);
         symlinkSync(exe, join(root, `proc/${pid}/exe`));
     });
-    return { proc: join(root, "proc"), home: join(root, "home") };
+    for (const [path, content] of Object.entries(files)) write(path, content);
+    return { proc: join(root, "proc"), home: join(root, "home"), shared: [join(root, "share")] };
 }
 
-const names = async (places: { proc: string; home: string }, rules = "") => (await findGames(parseRules(rules), places)).map(game => game.name);
+const names = async (places: { proc: string; home: string; shared: string[] }, rules = "") => (await findGames(parseRules(rules), places)).map(game => game.name);
 
 test("a native Steam game is named by its manifest", async t => {
     assert.deepEqual(await names(machine(t, [{ exe: "/mnt/x/steamapps/common/Factorio/bin/x64/factorio" }])), ["Factorio"]);
@@ -103,6 +107,87 @@ test("each game is listed once, the latest started first", async t => {
         { exe: "/opt/quake", started: 500 },
     ]);
     assert.deepEqual(await names(places, "quake => Quake"), ["Quake", "Factorio"]);
+});
+
+test("Heroic games are named by its libraries, native or under Wine", async t => {
+    const heroic = "home/.config/heroic";
+    const files = {
+        [`${heroic}/store_cache/legendary_library.json`]: JSON.stringify({ library: [{ app_name: "Sugar", title: "Rocket League" }] }),
+        [`${heroic}/store_cache/gog_library.json`]: JSON.stringify({ games: [{ app_name: "1207658924", title: "Unreal Tournament" }] }),
+        [`${heroic}/sideload_apps/library.json`]: "not json",
+    };
+    const wine = "/opt/wine-ge/bin/wine64-preloader";
+    const places = machine(
+        t,
+        [
+            { exe: wine, args: ["Z:\\games\\RocketLeague.exe"], env: ["HEROIC_APP_NAME=Sugar"], started: 3 },
+            { exe: "/games/ut/ut-bin", env: ["HEROIC_APP_NAME=1207658924"], started: 2 },
+            { exe: "/games/other", env: ["HEROIC_APP_NAME=unknown"] },
+        ],
+        files,
+    );
+    assert.deepEqual(await names(places), ["Rocket League", "Unreal Tournament"]);
+    const left = [{ exe: wine, args: ["C:\\windows\\system32\\services.exe"], env: ["HEROIC_APP_NAME=Sugar"] }, { exe: "/opt/wine-ge/bin/wineserver", env: ["HEROIC_APP_NAME=Sugar"] }];
+    assert.deepEqual(await names(machine(t, left, files)), [], "Wine left running after the game");
+});
+
+test("Lutris names its games itself, and GAME_NAME alone means nothing", async t => {
+    const exe = "/usr/bin/wine64-preloader";
+    const args = ["D:\\Overwatch.exe"];
+    assert.deepEqual(await names(machine(t, [{ exe, args, env: ["GAME_NAME=Overwatch", "LUTRIS_GAME_UUID=1-2"] }])), ["Overwatch"]);
+    assert.deepEqual(await names(machine(t, [{ exe, args, env: ["GAME_NAME=Overwatch"] }])), []);
+    assert.deepEqual(await names(machine(t, [{ exe: "/home/u/.local/share/Steam/ubuntu12_32/steam", env: ["GAME_NAME=Dota 2", "LUTRIS_GAME_UUID=1-2"] }])), []);
+});
+
+test("a game added to Steam by hand is named by its shortcut, a launcher is not a game", async t => {
+    const entry = (id: number, name: string) => {
+        const raw = Buffer.alloc(4);
+        raw.writeUInt32LE(id);
+        return Buffer.concat([Buffer.from("\x000\0\x02appid\0", "latin1"), raw, Buffer.from(`\x01AppName\0${name}\0\x01Exe\0"/games/x"\0\x08`)]);
+    };
+    const [game, launcher] = [3199158233, 2500000010];
+    const files = { "home/.steam/steam/userdata/42/config/shortcuts.vdf": Buffer.concat([entry(game, "Pok\u00e9mon Uranium"), entry(launcher, "Heroic Games Launcher")]) };
+    const env = (id: number) => ["SteamAppId=0", `SteamGameId=${(BigInt(id) << 32n) | 0x02000000n}`];
+    const places = machine(t, [{ exe: "/games/uranium", env: env(game) }, { exe: "/opt/heroic/heroic", env: env(launcher) }], files);
+    assert.deepEqual(await names(places), ["Pok\u00e9mon Uranium"]);
+    assert.deepEqual(await names(machine(t, [{ exe: "/games/factorio", env: ["SteamGameId=427520"] }], files)), [], "an ordinary Steam id is no shortcut");
+});
+
+test("an itch.io game is named by its receipt, a tool is not a game", async t => {
+    const receipt = (game: object) => gzipSync(JSON.stringify({ game }));
+    const files = {
+        "home/.config/itch/apps/celeste-classic/.itch/receipt.json.gz": receipt({ title: "Celeste Classic", classification: "game" }),
+        "home/.config/itch/apps/aseprite/.itch/receipt.json.gz": receipt({ title: "Aseprite", classification: "tool" }),
+    };
+    const { home } = machine(t, [], files);
+    const places = machine(t, [{ exe: `${home}/.config/itch/apps/celeste-classic/celeste` }, { exe: `${home}/.config/itch/apps/aseprite/aseprite` }]);
+    assert.deepEqual(await names(places), ["Celeste Classic"]);
+});
+
+test("games in the desktop's menu are found by program, by script, and by the group the desktop starts them in", async t => {
+    const entry = (name: string, exec: string, categories = "Game;ArcadeGame;") => `[Desktop Entry]\nName[de]=Nein\nName=${name}\nExec=${exec}\nCategories=${categories}\n\n[Desktop Action x]\nName=Other\nExec=other\n`;
+    const files = {
+        "share/applications/supertuxkart.desktop": entry("SuperTuxKart", "supertuxkart %u"),
+        "share/applications/0ad.desktop": entry("0 A.D.", "/usr/bin/0ad"),
+        "share/applications/gog_com-Braid_1.desktop": entry("Braid", '"/home/u/GOG Games/Braid/start.sh"'),
+        "share/applications/steam.desktop": entry("Steam", "/usr/bin/steam-runtime %U", "Network;Game;"),
+        "share/applications/Factorio.desktop": entry("Factorio", "steam steam://rungameid/427520"),
+        "share/applications/mangohud.desktop": entry("Tweaker", "tweaker", "Game;Utility;"),
+        "share/applications/kate.desktop": entry("Kate", "kate", "Utility;"),
+        "home/.local/share/flatpak/exports/share/applications/org.kde.kpat.desktop": entry("KPatience", "/usr/bin/flatpak run --command=kpat org.kde.kpat"),
+    };
+    const group = (unit: string) => `0::/user.slice/user-1000.slice/user@1000.service/app.slice/${unit}\n`;
+    const one = (process: FakeProcess) => names(machine(t, [process], files));
+    assert.deepEqual(await one({ exe: "/usr/games/supertuxkart" }), ["SuperTuxKart"]);
+    assert.deepEqual(await one({ exe: "/usr/bin/pyrogenesis", cgroup: group("app-0ad@1f2e.service") }), ["0 A.D."]);
+    assert.deepEqual(await one({ exe: "/usr/bin/bash", args: ["/bin/sh", "/usr/bin/0ad"] }), ["0 A.D."]);
+    assert.deepEqual(await one({ exe: "/usr/bin/bash", args: ["bash", "/home/u/GOG Games/Braid/start.sh"] }), ["Braid"]);
+    assert.deepEqual(await one({ exe: "/home/u/other/start.sh" }), []);
+    assert.deepEqual(await one({ exe: "/app/bin/kpat", cgroup: group("app-flatpak-org.kde.kpat-4242.scope") }), ["KPatience"]);
+    assert.deepEqual(await one({ exe: "/x", cgroup: group("app-gnome-gog_com\\x2dBraid_1-77.scope") }), ["Braid"]);
+    for (const exe of ["/usr/bin/kate", "/usr/bin/tweaker", "/usr/bin/other", "/usr/bin/flatpak"]) assert.deepEqual(await one({ exe }), [], exe);
+    assert.deepEqual(await one({ exe: "/usr/bin/x", cgroup: group("app-steam@1.service") }), []);
+    assert.deepEqual(await one({ exe: "/usr/bin/x", cgroup: group("app-Factorio@1.service") }), [], "Steam started from a game's menu entry");
 });
 
 test("a machine without Steam has no games and no errors", async t => {
@@ -170,6 +255,26 @@ test("GameActivity skips ignored games and uses your wording", async t => {
     await plugin.check();
     assert.equal(scope.SolderGame!().text, "in Factorio");
     assert.equal(state.asked, "a => b");
+});
+
+test("GameActivity hides the game while it is switched off, without asking for games", async t => {
+    const set: Record<string, unknown> = {};
+    const { plugin, state, scope } = activity(set);
+    t.after(() => plugin.stop!());
+    state.games = ["Factorio"];
+    plugin.start!();
+    await plugin.check();
+    const late = plugin.check();
+    set.show = false;
+    await late;
+    assert.equal(scope.SolderGame!(), null, "switched off during a check");
+    state.asked = "";
+    set.rules = "a => b";
+    await plugin.check();
+    assert.deepEqual([scope.SolderGame!(), state.asked], [null, ""]);
+    set.show = true;
+    await plugin.check();
+    assert.equal(scope.SolderGame!().text, "Playing Factorio");
 });
 
 test("GameActivity clears the status when stopped, even with a check under way", async () => {

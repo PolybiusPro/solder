@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Finds running games on Linux from /proc and Steam's own manifests. Runs in the main process.
+// Finds running games on Linux from /proc and what launchers and the desktop know. Runs in the main process.
 
-import { readdir, readFile, readlink } from "node:fs/promises";
+import { readlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+
+import { desktopGames, desktopId, heroicGames, itchGame, list, read, steamShortcuts } from "./launchers.ts";
 
 export interface Game {
     name: string;
@@ -21,6 +23,12 @@ type Handler = (request: Request) => Response | Promise<Response>;
 
 const PATH = "/solder/games";
 const STEAM = [".steam/steam", ".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam"];
+const HEROIC = [".config/heroic", ".var/app/com.heroicgameslauncher.hgl/config/heroic"];
+/** Where menu entries are, for this user and then for everyone. */
+const MENU = [".local/share", ".local/share/flatpak/exports/share"];
+const SHARED = [...(process.env.XDG_DATA_DIRS || "/usr/local/share:/usr/share").split(":"), "/var/lib/flatpak/exports/share"];
+/** Steam's own programs. They pass on whatever environment Steam was started with. */
+const STEAM_CLIENT = /\/ubuntu12_(32|64)\//;
 /** Steam's own tools install beside the games. */
 const TOOLS = /^(proton|steamlinuxruntime|steamworks shared)/;
 const WINE = /^wine(64)?(-preloader)?$/;
@@ -38,8 +46,6 @@ export function parseRules(text: string): Rules {
     return rules;
 }
 
-const read = (path: string) => readFile(path, "utf8").catch(() => "");
-const list = (path: string) => readdir(path).catch(() => [] as string[]);
 const field = (text: string, key: string) => new RegExp(`"${key}"\\s+"([^"]*)"`, "i").exec(text)?.[1] ?? "";
 
 /** Installed Steam apps by lower-case install folder. */
@@ -66,14 +72,45 @@ export async function steamApps(roots: string[]): Promise<Map<string, App[]>> {
     return apps;
 }
 
-/** What a process is really running: wine and python are only carriers. */
+/** What a process is really running: wine, python and shells are only carriers. */
 function program(exe: string, args: string[]): string {
     const name = basename(exe);
-    const carried = WINE.test(name) ? args[0] : /^python[\d.]*$/.test(name) ? args[1] : undefined;
+    const carried = WINE.test(name) ? args[0] : /^(python[\d.]*|bash|dash|sh)$/.test(name) ? args[1] : undefined;
     return (carried || exe).replaceAll("\\", "/");
 }
 
-async function identify(folder: string, rules: Rules, apps: () => Promise<Map<string, App[]>>): Promise<string | undefined> {
+/** What is installed, read when first needed and once per search. */
+function library(home: string, shared: string[]) {
+    const once = <T>(load: () => Promise<T>) => {
+        let value: Promise<T> | undefined;
+        return () => (value ??= load());
+    };
+    const at = (paths: string[]) => paths.map(path => join(home, path));
+    return {
+        steam: once(() => steamApps(at(STEAM))),
+        shortcuts: once(() => steamShortcuts(at(STEAM))),
+        heroic: once(async () => new Map((await Promise.all(at(HEROIC).map(heroicGames))).flat().map(game => [game.id, game.name]))),
+        menu: once(() => desktopGames([...shared, ...at(MENU)].map(path => join(path, "applications")))),
+    };
+}
+
+type Library = ReturnType<typeof library>;
+
+/** Games that Steam did not install. Launchers leave their mark in the environment, under Wine too. */
+async function elsewhere(folder: string, path: string, variable: (name: string) => string | undefined, installed: Library) {
+    const heroic = variable("HEROIC_APP_NAME");
+    if (heroic) return (await installed.heroic()).get(heroic);
+    if (variable("LUTRIS_GAME_UUID")) return variable("GAME_NAME");
+    // A game added to Steam by hand has its id in the upper half of this one.
+    const id = variable("SteamGameId");
+    const shortcut = id && /^\d+$/.test(id) ? Number(BigInt(id) >> 32n) : 0;
+    const name = (shortcut && (await installed.shortcuts()).get(shortcut)) || (await itchGame(path.replace(/^z:/i, "")));
+    if (name) return name;
+    const { ids, programs } = await installed.menu();
+    return ids.get(desktopId(await read(join(folder, "cgroup"))) ?? "") ?? programs.get(path) ?? programs.get(basename(path));
+}
+
+async function identify(folder: string, rules: Rules, installed: Library): Promise<string | undefined> {
     // Unreadable for other users' processes, which are not ours to report.
     const exe = await readlink(join(folder, "exe")).catch(() => "");
     if (!exe) return;
@@ -83,30 +120,35 @@ async function identify(folder: string, rules: Rules, apps: () => Promise<Map<st
     if (ruled) return ruled;
     if (basename(path) === "java" && MINECRAFT.test(args.join(" "))) return "Minecraft";
 
-    const installed = /\/steamapps\/common\/([^/]+)\//i.exec(path)?.[1].toLowerCase();
-    let candidates: App[];
-    if (installed) {
-        if (TOOLS.test(installed)) return;
-        candidates = (await apps()).get(installed) ?? [];
+    const wine = WINE.test(basename(exe));
+    const steam = /\/steamapps\/common\/([^/]+)\//i.exec(path)?.[1].toLowerCase();
+    if (steam && TOOLS.test(steam)) return;
+    // Wine's own programs can outlive the game.
+    if ((wine && HELPERS.test(path)) || basename(exe) === "wineserver" || STEAM_CLIENT.test(exe)) return;
+
+    let candidates: App[] = [];
+    if (steam) {
+        candidates = (await installed.steam()).get(steam) ?? [];
         if (candidates.length < 2) return candidates[0]?.name;
-    } else {
+    } else if (wine) {
         // Launchers may start a game by a relative path, which names no folder.
-        if (!WINE.test(basename(exe)) || HELPERS.test(path)) return;
-        candidates = [...(await apps()).values()].flat();
+        candidates = [...(await installed.steam()).values()].flat();
     }
-    const id = /(?:^|\0)SteamAppId=(\d+)/.exec(await read(join(folder, "environ")))?.[1];
-    return candidates.find(app => app.id === id)?.name;
+    const environ = (await read(join(folder, "environ"))).split("\0");
+    const variable = (name: string) => environ.find(entry => entry.startsWith(`${name}=`))?.slice(name.length + 1);
+    const app = candidates.find(({ id }) => id === variable("SteamAppId"))?.name;
+    return app ?? (steam ? undefined : elsewhere(folder, path, variable, installed));
 }
 
 /** Running games, the latest started first. */
-export async function findGames(rules: Rules, { proc = "/proc", home = homedir() } = {}): Promise<Game[]> {
-    let apps: Promise<Map<string, App[]>> | undefined;
+export async function findGames(rules: Rules, { proc = "/proc", home = homedir(), shared = SHARED } = {}): Promise<Game[]> {
+    const installed = library(home, shared);
     const found = new Map<string, number>();
     const pids = (await list(proc)).filter(name => /^\d+$/.test(name));
     await Promise.all(
         pids.map(async pid => {
             const folder = join(proc, pid);
-            const name = await identify(folder, rules, () => (apps ??= steamApps(STEAM.map(path => join(home, path)))));
+            const name = await identify(folder, rules, installed);
             if (!name) return;
             // The program name in stat may hold spaces and brackets, so count from after it.
             const stat = await read(join(folder, "stat"));

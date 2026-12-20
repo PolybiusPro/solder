@@ -12,6 +12,7 @@ import { betterFolders } from "./betterFolders.ts";
 import { callTimer } from "./callTimer.ts";
 import { demo } from "./demo.ts";
 import { gameActivity } from "./gameActivity.ts";
+import { gameActivityToggle } from "./gameActivityToggle.ts";
 import { idleFix } from "./idleFix.ts";
 import { messageLogger } from "./messageLogger.ts";
 import { relationshipNotifier } from "./relationshipNotifier.ts";
@@ -54,6 +55,7 @@ export function createPlugins(getSolder: () => Solder): Plugin[] {
         voiceNarrator(getSolder),
         muteNewServers(getSolder),
         gameActivity(getSolder),
+        gameActivityToggle(getSolder),
         animatedRoleIcons(getSolder),
         demo(),
     ];
