@@ -118,7 +118,7 @@ test("the version line checks for an update, then offers it", async () => {
     const button = (text: string) => draw(Tab).find(n => n?.type === "button" && n.children.includes(text));
     assert.ok(draw(Tab).includes("Solder 1.1.0"));
     assert.ok(did.includes("load"), "also with the plugin off");
-    const checking = button("Check now").props.onClick();
+    const checking = button("Check for Updates").props.onClick();
     assert.ok(draw(Tab).includes("Solder 1.1.0. Checking..."));
     await checking;
     button("Restart to update").props.onClick();

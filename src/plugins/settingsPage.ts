@@ -210,7 +210,7 @@ export function settingsPage(getSolder: () => Solder, updates: Updates, reload =
             "div",
             { style: { display: "flex", gap: "12px", alignItems: "center", minHeight: "36px" } },
             h("span", { role: "status", style: { flex: 1 } }, text),
-            button ? h("button", { type: "button", style: BUTTON, onClick: button === "Check now" ? check : updates.act }, button) : null,
+            button ? h("button", { type: "button", style: BUTTON, onClick: button === "Check for Updates" ? check : updates.act }, button) : null,
         );
     }
 

@@ -100,7 +100,7 @@ export function describeUpdate(state: UpdateState | undefined, phase: "idle" | "
     if (phase === "checking") return { text: `${name}. Checking...` };
     if (state.ready) return { text: `${name}. Version ${state.ready} is ready.`, button: "Restart to update" };
     if (state.patcher) return { text: `${name}. One step is left, which needs your password.`, button: "Finish updating" };
-    const button = "Check now";
+    const button = "Check for Updates";
     if (state.error) return { text: `${name}. Could not check for updates: ${state.error}`, button };
     return { text: phase === "checked" ? `${name}. Up to date.` : name, button };
 }

@@ -162,10 +162,10 @@ test("a check that cannot be made is ignored", async t => {
 test("the settings line says where things stand", () => {
     for (const [state, phase, expected] of [
         [undefined, "idle", { text: "Solder" }],
-        [BASE, "idle", { text: "Solder 1.1.0", button: "Check now" }],
+        [BASE, "idle", { text: "Solder 1.1.0", button: "Check for Updates" }],
         [BASE, "checking", { text: "Solder 1.1.0. Checking..." }],
-        [BASE, "checked", { text: "Solder 1.1.0. Up to date.", button: "Check now" }],
-        [{ ...BASE, error: "offline" }, "checked", { text: "Solder 1.1.0. Could not check for updates: offline", button: "Check now" }],
+        [BASE, "checked", { text: "Solder 1.1.0. Up to date.", button: "Check for Updates" }],
+        [{ ...BASE, error: "offline" }, "checked", { text: "Solder 1.1.0. Could not check for updates: offline", button: "Check for Updates" }],
         [{ ...BASE, ready: "1.2.0" }, "checked", { text: "Solder 1.1.0. Version 1.2.0 is ready.", button: "Restart to update" }],
         [{ ...BASE, ready: "1.2.0", error: "offline" }, "checked", { text: "Solder 1.1.0. Version 1.2.0 is ready.", button: "Restart to update" }],
         [{ ...BASE, patcher: true }, "idle", { text: "Solder 1.1.0. One step is left, which needs your password.", button: "Finish updating" }],
