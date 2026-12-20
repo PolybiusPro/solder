@@ -6,11 +6,16 @@ import { execFile } from "node:child_process";
 import { join, win32 } from "node:path";
 import { promisify } from "node:util";
 
-import { type Game, MINECRAFT, type Rules, steamApps } from "./games.ts";
+import { type Game, MINECRAFT, type Rules, steamApps, TOOLS } from "./games.ts";
 import { epicGames, heroicGames, itchGame, LAUNCHER } from "./launchers.ts";
 import { POWERSHELL } from "./windows.ts";
 
 type Run = (program: string, args: string[]) => Promise<string>;
+
+interface Steam {
+    apps: Awaited<ReturnType<typeof steamApps>>;
+    named: string | undefined;
+}
 
 interface Survey {
     /** Windows gives no path for programs run as administrator and for some anti-cheats. */
@@ -71,12 +76,21 @@ export function createWindowsFinder(
     /** When each running game was first seen. */
     let since = new Map<string, number>();
 
-    async function steamGame(): Promise<string | undefined> {
+    /** What Steam has installed, by folder, and the game it says is running. */
+    async function readSteam(): Promise<Steam> {
         const key = await ask("reg", ["query", STEAM_KEY]).catch(() => "");
         const id = Number(/RunningAppID\s+REG_DWORD\s+(\w+)/.exec(key)?.[1] ?? 0);
         const folder = /SteamPath\s+REG_SZ\s+(.+?)\s*$/m.exec(key)?.[1];
-        if (!id || !folder) return;
-        return [...(await steamApps([folder])).values()].flat().find(app => app.id === String(id))?.name;
+        const apps: Steam["apps"] = folder ? await steamApps([folder]) : new Map();
+        return { apps, named: id ? [...apps.values()].flat().find(app => app.id === String(id))?.name : undefined };
+    }
+
+    /** By its folder, as Steam may stop naming a game that is still running. */
+    function steamGame(name: string, folder: string, { apps, named }: Steam): string | undefined {
+        if (TOOLS.test(folder) || SIDE.test(name)) return;
+        const candidates = apps.get(folder) ?? [];
+        if (candidates.length < 2) return candidates[0]?.name;
+        return (candidates.find(app => app.name === named) ?? candidates.find(app => since.has(app.name)))?.name;
     }
 
     async function look(): Promise<Map<number, { path: string; line: string }>> {
@@ -99,11 +113,14 @@ export function createWindowsFinder(
         return new Map(survey.running.map(({ id, path, line }) => [id, { path: path ?? "", line: line ?? "" }]));
     }
 
-    async function identify(name: string, { path, line }: { path: string; line: string }): Promise<string | undefined> {
+    async function identify(name: string, { path, line }: { path: string; line: string }, steam: () => Promise<Steam>): Promise<string | undefined> {
         if (name === BEDROCK || (JAVA.test(name) && MINECRAFT.test(line))) return "Minecraft";
-        const at = plain(path);
-        // Java runs anything, and Steam says itself what it is running.
-        if (JAVA.test(name) || at.includes("\\steamapps\\common\\")) return;
+        // Java runs anything.
+        if (JAVA.test(name)) return;
+        const seen = seenByWindows.find(game => (path ? game.path === plain(path) : win32.basename(game.path) === name));
+        const at = plain(path) || (seen?.path ?? "");
+        const folder = /\\steamapps\\common\\([^\\]+)\\/.exec(at)?.[1];
+        if (folder) return steamGame(name, folder, await steam());
         if (path && !SIDE.test(name)) {
             const game =
                 folders.find(({ folder }) => at.startsWith(folder))?.name ??
@@ -111,7 +128,7 @@ export function createWindowsFinder(
                 (await itchGame(path));
             if (game) return game;
         }
-        return seenByWindows.find(game => (path ? game.path === at : win32.basename(game.path) === name && !game.path.includes("\\steamapps\\common\\")))?.name;
+        return seen?.name;
     }
 
     return async rules => {
@@ -127,19 +144,25 @@ export function createWindowsFinder(
         again = fresh;
         recognised = listed;
         programs = new Map(
-            running.map(program => [`${program.pid} ${program.name}`, closer?.get(program.pid) ?? known(program) ?? { path: "", line: "" }]),
+            running.map(program => {
+                const [latest, before] = [closer?.get(program.pid), known(program)];
+                // Windows may withhold a path that it gave before.
+                return [`${program.pid} ${program.name}`, (latest?.path ? latest : before ?? latest) ?? { path: "", line: "" }];
+            }),
         );
 
+        let read: Promise<Steam> | undefined;
+        const steam = () => (read ??= readSteam());
         const names = new Set<string>();
         for (const [key, program] of programs) {
             const name = key.slice(key.indexOf(" ") + 1);
-            const game = rules.get(name) ?? (await identify(name, program));
+            const game = rules.get(name) ?? (await identify(name, program, steam));
             if (game) names.add(game);
         }
         // Steam leaves the id behind if it crashes.
         if (running.some(({ name }) => name === "steam.exe")) {
-            const name = await steamGame();
-            if (name) names.add(name);
+            const { named } = await steam();
+            if (named) names.add(named);
         }
 
         const time = now();

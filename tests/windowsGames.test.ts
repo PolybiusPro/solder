@@ -58,7 +58,7 @@ function machine() {
         await names();
         return game;
     };
-    return { state, places, looks, names, playing };
+    return { state, steam, places, looks, names, playing };
 }
 
 test("the game Steam is running is named from its manifest, in any library", async () => {
@@ -77,6 +77,58 @@ test("a game id left behind by a Steam that is gone is ignored", async () => {
     state.running = 10;
     state.programs = ["System"];
     assert.deepEqual(await names(), []);
+});
+
+test("a Steam game stays while its program runs, also when Steam stops naming it", async () => {
+    const { state, names } = machine();
+    const path = "F:\\SteamLibrary\\steamapps\\common\\g20\\bin\\hl.exe";
+    state.programs.push("hl.exe");
+    state.paths = { "hl.exe": path };
+    state.running = 20;
+    assert.deepEqual(await names(), ["Half-Life: \u00c9dition"]);
+    state.running = 0;
+    state.programs.push("browser.exe");
+    assert.deepEqual(await names(), ["Half-Life: \u00c9dition"], "switched to another program");
+    state.programs = ["System", "steam.exe", "browser.exe"];
+    assert.deepEqual(await names(), [], "closed");
+});
+
+test("a Steam game whose path is withheld is found by the one Windows has recognised", async () => {
+    const { state, names } = machine();
+    state.programs.push("quake.exe");
+    state.seen = [{ path: "C:\\Steam\\steamapps\\common\\g10\\quake.exe", title: "Q" }];
+    assert.deepEqual(await names(), ["Quake"]);
+});
+
+test("programs beside a Steam game, and Steam's own tools, are not games", async () => {
+    const { steam, playing } = machine();
+    writeFileSync(join(steam, "steamapps", "appmanifest_228980.acf"), '"AppState" { "appid" "228980" "name" "Steamworks Common Redistributables" "installdir" "Steamworks Shared" }');
+    assert.equal(await playing("C:\\Steam\\steamapps\\common\\g10\\quake.exe"), "Quake");
+    assert.equal(await playing("C:\\Steam\\steamapps\\common\\g10\\UnityCrashHandler64.exe"), undefined);
+    assert.equal(await playing("C:\\Steam\\steamapps\\common\\Steamworks Shared\\dotnet.exe"), undefined);
+});
+
+test("a folder shared by two Steam games is settled by the one Steam last named, or left out", async () => {
+    const { state, steam, names } = machine();
+    writeFileSync(join(steam, "steamapps", "appmanifest_11.acf"), '"AppState" { "appid" "11" "name" "Quake Mod" "installdir" "g10" }');
+    state.programs.push("quake.exe");
+    state.paths = { "quake.exe": "C:\\Steam\\steamapps\\common\\g10\\quake.exe" };
+    assert.deepEqual(await names(), []);
+    state.running = 11;
+    assert.deepEqual(await names(), ["Quake Mod"]);
+    state.running = 0;
+    assert.deepEqual(await names(), ["Quake Mod"]);
+});
+
+test("a path that Windows withholds later is still known", async () => {
+    const { state, names } = machine();
+    state.installed = [{ name: "Anno 1800", folder: "D:\\Ubi\\Anno 1800", remove: "uplay://uninstall/4553" }];
+    state.programs = ["anno1800.exe"];
+    state.paths = { "anno1800.exe": "D:\\Ubi\\Anno 1800\\anno1800.exe" };
+    assert.deepEqual(await names(), ["Anno 1800"]);
+    state.paths = {};
+    state.programs.push("browser.exe");
+    assert.deepEqual(await names(), ["Anno 1800"]);
 });
 
 test("rules match programs in any case, without Steam installed", async () => {

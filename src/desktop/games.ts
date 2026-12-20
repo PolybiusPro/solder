@@ -30,7 +30,7 @@ const SHARED = [...(process.env.XDG_DATA_DIRS || "/usr/local/share:/usr/share").
 /** Steam's own programs. They pass on whatever environment Steam was started with. */
 const STEAM_CLIENT = /\/ubuntu12_(32|64)\//;
 /** Steam's own tools install beside the games. */
-const TOOLS = /^(proton|steamlinuxruntime|steamworks shared)/;
+export const TOOLS = /^(proton|steamlinuxruntime|steamworks shared)/;
 const WINE = /^wine(64)?(-preloader)?$/;
 /** Programs Wine and Proton run beside every game. */
 const HELPERS = /^(\/\/\?\/|[a-z]:\/windows\/)/i;
