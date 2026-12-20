@@ -7,8 +7,8 @@ A client mod for [Fluxer](https://fluxer.app) on Linux and Windows. Not affiliat
 Quit Fluxer from the tray first on Linux. The Windows installer closes it for you.
 
 **Windows:** download [SolderInstaller.exe](https://github.com/PolybiusPro/solder/releases/latest/download/SolderInstaller.exe)
-and double-click it. Run it again to remove Solder. It is not signed, so
-Windows may warn about it.
+and double-click it. It finds Fluxer, or lets you choose where it is. Run it again to
+remove Solder. It is not signed, so Windows may warn about it.
 
 **Linux**, with Fluxer from a deb, rpm or pacman package:
 
@@ -130,7 +130,9 @@ Set `SOLDER_SMOKE_MODULES=~/.config/fluxer/modules` to test the UI build you use
 Windows copy `%LOCALAPPDATA%\fluxer_desktop`, point `SOLDER_SMOKE_COMMAND` at
 `current\Fluxer.exe` in the copy, and find the UI build in `%APPDATA%\fluxer\modules`.
 
-`pnpm build:installer` makes the installers for both systems, on either. Each carries a
+`pnpm build:installer` makes the installers for both systems, on either. The Windows one also
+takes `status`, `install` or `uninstall`, and a Fluxer folder, but has no terminal to answer
+in, so pipe its output somewhere. `scripts\windowCheck.ps1` clicks through its window. Each carries a
 copy of Node, downloaded from nodejs.org on the first build, which is most of its size.
 
 To release, change `version` in `package.json` and push it to `main`. GitHub Actions

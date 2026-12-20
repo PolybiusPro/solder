@@ -109,6 +109,23 @@ jobs:
           output=$("./$FILE" status 2>&1) || true
           echo "$output"
           grep -q "Fluxer was not found" <<< "$output"
+      - if: runner.os == 'Windows'
+        uses: actions/checkout@v7
+        with:
+          path: source
+      - if: runner.os == 'Windows'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: runner.os == 'Windows'
+        shell: powershell
+        working-directory: source
+        run: .\scripts\windowCheck.ps1 ..\SolderInstaller.exe ..\pictures
+      - if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-window
+          path: pictures
 
   release:
     needs: [version, start]
