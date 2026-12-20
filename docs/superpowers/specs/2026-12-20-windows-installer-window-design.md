@@ -1,6 +1,6 @@
 # A window for the Windows installer - design
 
-Status: proposed.
+Status: approved, to be built.
 
 ## Intent
 
@@ -67,13 +67,16 @@ usual file window, looking for `Fluxer.exe`. A folder can also be typed or paste
 ### How it fits together
 
 - The window only draws and reports clicks. It and the installer talk in lines of JSON
-  over stdin and stdout, so everything that decides something stays in TypeScript and
-  can be tested without Windows.
+  over a named pipe, so everything that decides something stays in TypeScript and can be
+  tested without Windows. (Not stdin, which PowerShell reads for itself.) If either
+  ends, so does the other.
 - `setup.ts` keeps how Fluxer is closed, waited for, patched and opened again. Its
   question in the terminal goes.
 - The exe is marked as a windowed program, which is what keeps the terminal away.
 - `status`, `install` and `uninstall` still work without a window, for scripts. Their
   output can then only be read when redirected.
+- If PowerShell is blocked, a terminal opens after all, only to say so. Solder cannot
+  be installed there in any case.
 
 ## To be proven first
 
