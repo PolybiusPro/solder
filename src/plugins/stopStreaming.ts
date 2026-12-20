@@ -5,10 +5,10 @@ import { type Get, MODULES, store } from "./common.ts";
 
 const ENGINE = "fluxer_app/src/features/voice/engine/MediaEngineFacade.ts";
 const LABEL = "Stop streaming";
-// The monitor of Phosphor's MonitorPlay, which Fluxer's share button has, with a stop sign in place of the triangle.
+// Phosphor's bold Monitor, the outline of the icon on Fluxer's share button, around a solid stop sign.
 const MONITOR =
-    "M168,224a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,224ZM232,64V176a24,24,0,0,1-24,24H48a24,24,0,0,1-24-24V64A24,24,0,0,1,48,40H208A24,24,0,0,1,232,64Z";
-const STOP = "M108,92h40a8,8,0,0,1,8,8v40a8,8,0,0,1-8,8H108a8,8,0,0,1-8-8V100A8,8,0,0,1,108,92Z";
+    "M208,36H48A28,28,0,0,0,20,64V176a28,28,0,0,0,28,28H208a28,28,0,0,0,28-28V64A28,28,0,0,0,208,36Zm4,140a4,4,0,0,1-4,4H48a4,4,0,0,1-4-4V64a4,4,0,0,1,4-4H208a4,4,0,0,1,4,4Zm-40,52a12,12,0,0,1-12,12H96a12,12,0,0,1,0-24h64A12,12,0,0,1,172,228Z";
+const STOP = "M106,88h44a10,10,0,0,1,10,10v44a10,10,0,0,1-10,10H106a10,10,0,0,1-10-10V98A10,10,0,0,1,106,88Z";
 
 /** Fluxer's own class names for the disconnect button. */
 interface Classes {
