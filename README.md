@@ -99,8 +99,7 @@ search, a filter and, where there is something to set, a config window.
 | RelationshipNotifier | Tells you when a friend removes you, while Fluxer is open | On |
 | StopStreaming | Adds a button beside the one that leaves the call, to stop your stream | On |
 | FriendsOnline | Shows the online friend count on the home button | Off |
-| [GameActivity](#gameactivity) | Shows the game you are playing as your custom status | Off |
-| GameActivityToggle | Adds a button beside mute and deafen to show or hide that game | Off |
+| [GameActivity](#gameactivity) | Shows the game you are playing as your custom status, with a button to hide it | Off |
 | VoiceNarrator | Reads out joins and leaves. Needs `speech-dispatcher` on Linux | Off |
 
 ### Servers
@@ -132,6 +131,9 @@ search, a filter and, where there is something to set, a config window.
 ### Plugin notes
 
 #### GameActivity
+
+The button beside mute and deafen shows or hides the game. It is there whether or not a game
+is running, and can be left out in the settings.
 
 Games are found from these sources. Any that it misses can be named in its settings.
 

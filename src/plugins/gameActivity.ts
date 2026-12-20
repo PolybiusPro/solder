@@ -4,6 +4,7 @@
 
 import type { Plugin } from "../core/types.ts";
 import { type Get, store } from "./common.ts";
+import { BUTTON_PATCH, type Classes, gameActivityButton } from "./gameActivityButton.ts";
 
 const PRESENCE = "fluxer_app/src/features/presence/state/LocalPresence.ts";
 const CHECK_MS = 15_000;
@@ -12,24 +13,8 @@ const LEASE_MS = 15 * 60_000;
 const RENEW_MS = 5 * 60_000;
 const NAME = "GameActivity";
 
-const watchers = new Set<() => void>();
-const changed = () => watchers.forEach(watcher => watcher());
-
-/** Told whenever isSharing may have changed. Returns how to stop. */
-export function watchSharing(watcher: () => void): () => void {
-    watchers.add(watcher);
-    return () => void watchers.delete(watcher);
-}
-
-export const isSharing = (getSolder: Get): boolean => getSolder().isEnabled(NAME) && getSolder().option(NAME, "show") === true;
-
-export function setSharing(getSolder: Get, on: boolean) {
-    getSolder().setOption(NAME, "show", on);
-    if (on) getSolder().setEnabled(NAME, true);
-}
-
 interface Page {
-    scope: { SolderGame?: () => object | null };
+    scope: { SolderGame?: () => object | null; SolderGameButton?: (classes: Classes) => unknown };
     now(): number;
     /** Names of the running games, the latest started first. */
     ask(rules: string): Promise<string[]>;
@@ -50,6 +35,8 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
     let poll: ReturnType<typeof setInterval> | undefined;
     let text: string | null = null;
     let expires = 0;
+    const watchers = new Set<() => void>();
+    const changed = () => watchers.forEach(watcher => watcher());
 
     const option = (key: string) => String(getSolder().option(NAME, key));
 
@@ -78,11 +65,22 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
 
     const leave = () => show(null);
 
+    const button = gameActivityButton(getSolder, {
+        state: () => (getSolder().isEnabled(NAME) && getSolder().option(NAME, "button") === true ? (wanted() ? "on" : "off") : "gone"),
+        watch(watcher) {
+            watchers.add(watcher);
+            return () => void watchers.delete(watcher);
+        },
+        toggle: () => getSolder().setOption(NAME, "show", !wanted()),
+    });
+
     return {
         name: NAME,
-        description: "Shows the game you are playing as your custom status. Yours comes back when you stop.",
+        description:
+            "Shows the game you are playing as your custom status, with a button beside mute and deafen to hide it. Yours comes back when you stop.",
         options: {
             show: { type: "boolean", label: "Show what you are playing", default: true },
+            button: { type: "boolean", label: "Show a button for it beside mute and deafen", default: true },
             text: { type: "text", label: "Status, where {game} is the name", default: "Playing {game}" },
             ignore: { type: "text", label: "Games to leave out, separated by commas", default: "Wallpaper Engine" },
             rules: {
@@ -99,11 +97,13 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
                 find: /(\(0,[\w$]+\.[\w$]+\)\()([\w$]+\.getCustomStatus\(\)\);this\.customStatus=)/,
                 replace: "$1window.SolderGame?.()??$2",
             },
+            BUTTON_PATCH,
         ],
         check,
         start() {
             page = given ?? real();
             page.scope.SolderGame = status;
+            page.scope.SolderGameButton = button;
             poll = setInterval(() => void check(), CHECK_MS);
             if (typeof window !== "undefined") window.addEventListener("pagehide", leave);
             void check();
@@ -115,6 +115,7 @@ export function gameActivity(getSolder: Get, given?: Page): Plugin & { check(): 
             if (typeof window !== "undefined") window.removeEventListener("pagehide", leave);
             show(null);
             delete page?.scope.SolderGame;
+            delete page?.scope.SolderGameButton;
             changed();
         },
         optionsChanged() {
