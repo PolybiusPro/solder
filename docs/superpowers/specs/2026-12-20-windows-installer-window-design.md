@@ -50,6 +50,8 @@ itself and lets you choose the folder when it cannot, or when it is wrong.
 - If Fluxer is open, the line also says that it will be closed and opened again, so
   leave any call first. The click is the consent. Nothing is closed before it.
 - The window cannot be closed while Fluxer's files are being changed.
+- It wears the dark form of the Layan theme for KDE: its colours, its accent on the main
+  button, and round window buttons whose signs show under the mouse (user's choice).
 - It can be used with the keyboard alone: Enter installs, Escape closes.
 
 ### Finding Fluxer

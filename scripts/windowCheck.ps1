@@ -65,9 +65,13 @@ function Set-Folder($path) {
     [void][Check.Native]::SendMessage((Get-Part 'folder').Current.NativeWindowHandle, 0x000C, 0, $path) # WM_SETTEXT
 }
 function Save-Picture($name) {
-    $screen = [Windows.Forms.SystemInformation]::VirtualScreen
-    $picture = New-Object Drawing.Bitmap $screen.Width, $screen.Height
-    [Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+    # Windows may still be moving it.
+    Start-Sleep -Seconds 1
+    # Only the window, as the rest of the screen may be private.
+    $area = $script:window.Current.BoundingRectangle
+    if ($area.IsEmpty) { return }
+    $picture = New-Object Drawing.Bitmap ([int]$area.Width), ([int]$area.Height)
+    [Drawing.Graphics]::FromImage($picture).CopyFromScreen([int]$area.X, [int]$area.Y, 0, 0, $picture.Size)
     $picture.Save((Join-Path $Pictures "$name.png"))
 }
 function Assert($what, $true_) {
@@ -112,7 +116,7 @@ try {
     Click 'close'
     Assert 'the installer ends with its window' ($process.WaitForExit(20000))
 } catch {
-    Save-Picture 'failed'
+    if ($script:window) { Save-Picture 'failed' }
     throw
 } finally {
     if ($process -and -not $process.HasExited) { $process.Kill() }

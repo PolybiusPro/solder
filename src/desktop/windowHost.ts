@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Draws the installer's window with the controls that come with Windows, through a hidden
-// PowerShell. The two talk in lines of JSON over a pipe, and each ends when the other does.
+// PowerShell, and in the colours of the Layan theme. The two talk in lines of JSON over a pipe, and each ends when the other does.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -19,11 +19,14 @@ const PATIENCE_MS = 60_000;
 export const SCRIPT = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-# Otherwise Windows stretches the window on a scaled display, which blurs it.
+# The window also works without these, though blurred on a scaled display and with square corners.
 try {
-    $native = Add-Type -Namespace Solder -Name Native -PassThru -MemberDefinition '[DllImport(~user32.dll~)] public static extern bool SetProcessDPIAware();'.Replace('~', [string][char]34)
+    $native = Add-Type -Namespace Solder -Name Native -PassThru -MemberDefinition '
+        [DllImport(~user32.dll~)] public static extern bool SetProcessDPIAware();
+        [DllImport(~dwmapi.dll~)] public static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+    '.Replace('~', [string][char]34)
     [void]$native::SetProcessDPIAware()
-} catch {}
+} catch { $native = $null }
 [Windows.Forms.Application]::EnableVisualStyles()
 [Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false)
 
@@ -39,45 +42,153 @@ function Place($control, $x, $y, $width, $height) {
     $control.SetBounds([int]($x * $scale), [int]($y * $scale), [int]($width * $scale), [int]($height * $scale))
     $form.Controls.Add($control)
 }
-$state = @{ busy = $false; gone = $false; setting = $false }
+$state = @{ busy = $false; gone = $false; setting = $false; grip = $null }
+
+# The Layan theme for KDE, in its dark form.
+function Color($hex) { [Drawing.ColorTranslator]::FromHtml('#' + $hex) }
+$theme = @{
+    window = Color '31313A'; title = Color '36383E'; field = Color '25252D'; button = Color '44454B'; hover = Color '52535A'
+    accent = Color '5657F5'; light = Color '6C6DF7'; dark = Color '4849D2'
+    text = Color 'EAEAEA'; faint = Color 'A5A5AD'; off = Color '7C7C86'; good = Color '6FCF8E'; bad = Color 'FF7B7B'
+    dot = Color '75767B'; shut = Color 'FF5555'
+}
+function Fill-Round($graphics, $color, $x, $y, $width, $height, $radius) {
+    $size = 2 * $radius
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $path.AddArc($x, $y, $size, $size, 180, 90)
+    $path.AddArc($x + $width - $size, $y, $size, $size, 270, 90)
+    $path.AddArc($x + $width - $size, $y + $height - $size, $size, $size, 0, 90)
+    $path.AddArc($x, $y + $height - $size, $size, $size, 90, 90)
+    $path.CloseFigure()
+    $brush = New-Object Drawing.SolidBrush $color
+    $graphics.SmoothingMode = 'AntiAlias'
+    $graphics.FillPath($brush, $path)
+    $brush.Dispose()
+    $path.Dispose()
+}
+# A lighter edge inside which the rest is filled, to show where the keyboard is.
+function Fill-Control($graphics, $color, $edge, $size) {
+    $line = [Math]::Max(1, [int](1.5 * $scale))
+    Fill-Round $graphics $edge 0 0 ($size.Width - 1) ($size.Height - 1) (5 * $scale)
+    Fill-Round $graphics $color $line $line ($size.Width - 1 - 2 * $line) ($size.Height - 1 - 2 * $line) (4 * $scale)
+}
+function Watch-Mouse($control) {
+    $control.Tag = @{ over = $false; down = $false }
+    $control.Add_MouseEnter({ $this.Tag.over = $true; $this.Invalidate() })
+    $control.Add_MouseLeave({ $this.Tag.over = $false; $this.Invalidate() })
+    $control.Add_MouseDown({ $this.Tag.down = $true; $this.Invalidate() })
+    $control.Add_MouseUp({ $this.Tag.down = $false; $this.Invalidate() })
+}
+function New-Button($name, $x, $y) {
+    $button = New-Object Windows.Forms.Button
+    $button.Name = $name
+    $button.FlatStyle = 'Flat'
+    $button.FlatAppearance.BorderSize = 0
+    $button.BackColor = $theme.window
+    Watch-Mouse $button
+    $button.Add_Paint({
+        $main = $this.Name -eq 'install'
+        $color = if (-not $this.Enabled) { $theme.title }
+            elseif ($this.Tag.down) { $theme.dark }
+            elseif ($this.Tag.over) { if ($main) { $theme.light } else { $theme.hover } }
+            elseif ($main) { $theme.accent }
+            else { $theme.button }
+        $edge = if ($this.Focused) { if ($main) { $theme.text } else { $theme.accent } } else { $color }
+        $_.Graphics.Clear($theme.window)
+        Fill-Control $_.Graphics $color $edge $this.Size
+        $ink = if (-not $this.Enabled) { $theme.off } elseif ($main) { [Drawing.Color]::White } else { $theme.text }
+        [Windows.Forms.TextRenderer]::DrawText($_.Graphics, $this.Text, $this.Font, $this.ClientRectangle, $ink, [Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter')
+    })
+    Place $button $x $y 96 30
+    $button
+}
+# Layan's round window buttons, whose signs show when the mouse is over them.
+function New-Dot($name, $x) {
+    $dot = New-Object Windows.Forms.Panel
+    $dot.Name = $name
+    $dot.BackColor = $theme.title
+    Watch-Mouse $dot
+    $dot.Add_Paint({
+        $shut = $this.Name -eq 'shut'
+        $color = if ($this.Tag.down) { $theme.accent } elseif ($this.Tag.over -and $shut) { $theme.shut } else { $theme.dot }
+        $side = $this.Width - 1
+        Fill-Round $_.Graphics $color 0 0 $side $side ($side / 2)
+        if ($this.Tag.over) {
+            $pen = New-Object Drawing.Pen ([Drawing.Color]::White), (1.4 * $scale)
+            $near = $side * 0.32
+            $far = $side - $near
+            if ($shut) { $_.Graphics.DrawLine($pen, $near, $near, $far, $far); $_.Graphics.DrawLine($pen, $near, $far, $far, $near) }
+            else { $_.Graphics.DrawLine($pen, $near, $side / 2, $far, $side / 2) }
+            $pen.Dispose()
+        }
+    })
+    $dot.SetBounds([int]($x * $scale), [int](8 * $scale), [int](16 * $scale), [int](16 * $scale))
+    $title.Controls.Add($dot)
+    $dot
+}
 
 $form = New-Object Windows.Forms.Form
 $form.Text = $env:SOLDER_TITLE
 $form.Font = [Drawing.SystemFonts]::MessageBoxFont
 $form.AutoScaleMode = 'None'
-$form.ClientSize = New-Object Drawing.Size ([int](500 * $scale)), ([int](186 * $scale))
-$form.FormBorderStyle = 'FixedSingle'
-$form.MaximizeBox = $false
-$form.ShowIcon = $false
+$form.ClientSize = New-Object Drawing.Size ([int](500 * $scale)), ([int](224 * $scale))
+$form.FormBorderStyle = 'None'
 $form.StartPosition = 'CenterScreen'
+$form.BackColor = $theme.window
+$form.ForeColor = $theme.text
+$form.Add_HandleCreated({
+    if (-not $native) { return }
+    # Windows 11 rounds the corners and colours the edge. Earlier ones answer that they cannot.
+    $round = 2
+    $edge = 0x4B4544
+    [void]$native::DwmSetWindowAttribute($form.Handle, 33, [ref]$round, 4)
+    [void]$native::DwmSetWindowAttribute($form.Handle, 34, [ref]$edge, 4)
+})
+
+$title = New-Object Windows.Forms.Panel
+$title.BackColor = $theme.title
+Place $title 0 0 500 32
+$title.Add_Paint({ [Windows.Forms.TextRenderer]::DrawText($_.Graphics, $form.Text, $form.Font, $title.ClientRectangle, $theme.text, [Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter') })
+$title.Add_MouseDown({ if ($_.Button -eq 'Left') { $state.grip = $_.Location } })
+$title.Add_MouseUp({ $state.grip = $null })
+$title.Add_MouseMove({ if ($state.grip) { $form.Location = New-Object Drawing.Point ($form.Left + $_.X - $state.grip.X), ($form.Top + $_.Y - $state.grip.Y) } })
+$shrink = New-Dot 'shrink' 446
+$shut = New-Dot 'shut' 474
+$shrink.Add_Click({ $form.WindowState = 'Minimized' })
+$shut.Add_Click({ $form.Close() })
 
 $label = New-Object Windows.Forms.Label
 $label.Text = 'Fluxer folder'
-Place $label 16 14 300 18
+$label.ForeColor = $theme.faint
+Place $label 18 46 300 18
+$field = New-Object Windows.Forms.Panel
+$field.Add_Paint({ Fill-Control $_.Graphics $theme.field $(if ($box.Focused) { $theme.accent } else { $theme.button }) $field.Size })
+Place $field 18 68 358 30
 $box = New-Object Windows.Forms.TextBox
 $box.Name = 'folder'
-Place $box 16 36 362 24
-$browse = New-Object Windows.Forms.Button
-$browse.Name = 'browse'
+$box.AccessibleName = 'Fluxer folder'
+$box.BorderStyle = 'None'
+$box.BackColor = $theme.field
+$box.ForeColor = $theme.text
+$box.Width = $field.Width - [int](20 * $scale)
+$box.Location = New-Object Drawing.Point ([int](10 * $scale)), ([int](($field.Height - $box.Height) / 2))
+$box.Add_GotFocus({ $field.Invalidate() })
+$box.Add_LostFocus({ $field.Invalidate() })
+$field.Add_Click({ [void]$box.Focus() })
+$field.Controls.Add($box)
+$browse = New-Button 'browse' 386 68
 $browse.Text = 'Browse...'
-Place $browse 388 35 96 26
 $status = New-Object Windows.Forms.Label
 $status.Name = 'status'
 $status.UseMnemonic = $false
 $status.AutoEllipsis = $true
-Place $status 16 74 468 54
-$remove = New-Object Windows.Forms.Button
-$remove.Name = 'remove'
+Place $status 18 112 464 54
+$remove = New-Button 'remove' 174 178
 $remove.Text = 'Remove'
-Place $remove 176 142 96 28
-$install = New-Object Windows.Forms.Button
-$install.Name = 'install'
+$install = New-Button 'install' 280 178
 $install.Text = 'Install'
-Place $install 282 142 96 28
-$close = New-Object Windows.Forms.Button
-$close.Name = 'close'
+$close = New-Button 'close' 386 178
 $close.Text = 'Close'
-Place $close 388 142 96 28
 $form.AcceptButton = $install
 $form.CancelButton = $close
 $remove.Enabled = $false
@@ -85,7 +196,9 @@ $install.Enabled = $false
 
 function Lock($busy) {
     $state.busy = $busy
-    foreach ($control in $box, $browse, $close) { $control.Enabled = -not $busy }
+    foreach ($control in $browse, $close) { $control.Enabled = -not $busy }
+    # Not disabled, which Windows draws in colours of its own.
+    $box.ReadOnly = $busy
     $form.UseWaitCursor = $busy
 }
 function Show-View($view) {
@@ -97,7 +210,7 @@ function Show-View($view) {
         $state.setting = $false
     }
     $status.Text = $view.text
-    $status.ForeColor = switch ($view.tone) { 'good' { [Drawing.Color]::DarkGreen } 'bad' { [Drawing.Color]::Firebrick } default { [Drawing.SystemColors]::ControlText } }
+    $status.ForeColor = switch ($view.tone) { 'good' { $theme.good } 'bad' { $theme.bad } default { $theme.text } }
     $install.Text = $view.install
     $install.Enabled = $view.canInstall
     $remove.Enabled = $view.canRemove
